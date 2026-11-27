@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="Balance cards in the sidebar and the blueprint page">
+  <rect x="32" y="24" width="168" height="252" rx="14" fill="#eef1f6"/>
+  <rect x="52" y="48" width="128" height="10" rx="5" fill="#8a94a6"/>
+  <rect x="52" y="76" width="104" height="10" rx="5" fill="#c3cad6"/>
+  <rect x="52" y="98" width="118" height="10" rx="5" fill="#c3cad6"/>
+  <rect x="52" y="120" width="88" height="10" rx="5" fill="#c3cad6"/>
+
+  <rect x="48" y="160" width="136" height="52" rx="10" fill="#ffffff" stroke="#c3cad6"/>
+  <rect x="60" y="170" width="52" height="8" rx="4" fill="#8a94a6"/>
+  <rect x="60" y="186" width="72" height="14" rx="4" fill="#247bbf"/>
+  <circle cx="168" cy="190" r="5" fill="#eef1f6"/>
+
+  <rect x="48" y="222" width="136" height="34" rx="10" fill="#ffffff" stroke="#c3cad6"/>
+  <circle cx="66" cy="239" r="7" fill="#c3cad6"/>
+  <rect x="80" y="235" width="60" height="8" rx="4" fill="#c3cad6"/>
+
+  <rect x="232" y="24" width="376" height="252" rx="14" fill="#eef1f6"/>
+  <rect x="252" y="46" width="120" height="10" rx="5" fill="#8a94a6"/>
+
+  <rect x="252" y="74" width="164" height="40" rx="9" fill="#ffffff" stroke="#c3cad6"/>
+  <rect x="266" y="86" width="58" height="8" rx="4" fill="#8a94a6"/>
+  <rect x="266" y="98" width="34" height="6" rx="3" fill="#c3cad6"/>
+  <rect x="384" y="85" width="20" height="8" rx="4" fill="#247bbf"/>
+
+  <rect x="252" y="122" width="164" height="40" rx="9" fill="#ffffff" stroke="#247bbf" stroke-width="2"/>
+  <rect x="266" y="134" width="64" height="8" rx="4" fill="#8a94a6"/>
+  <rect x="266" y="146" width="30" height="6" rx="3" fill="#c3cad6"/>
+  <rect x="384" y="133" width="20" height="8" rx="4" fill="#247bbf"/>
+
+  <rect x="252" y="170" width="164" height="40" rx="9" fill="#ffffff" stroke="#c3cad6"/>
+  <rect x="266" y="182" width="50" height="8" rx="4" fill="#8a94a6"/>
+  <rect x="266" y="194" width="38" height="6" rx="3" fill="#c3cad6"/>
+  <rect x="384" y="181" width="20" height="8" rx="4" fill="#c3cad6"/>
+
+  <rect x="436" y="74" width="156" height="136" rx="11" fill="#ffffff" stroke="#8a94a6" stroke-width="2" stroke-dasharray="7 6"/>
+  <rect x="452" y="88" width="124" height="42" rx="8" fill="#eef1f6" stroke="#c3cad6"/>
+  <rect x="464" y="98" width="44" height="7" rx="3.5" fill="#8a94a6"/>
+  <rect x="464" y="111" width="62" height="11" rx="3.5" fill="#247bbf"/>
+  <rect x="452" y="142" width="124" height="42" rx="8" fill="#eef1f6" stroke="#c3cad6"/>
+  <rect x="464" y="152" width="52" height="7" rx="3.5" fill="#8a94a6"/>
+  <rect x="464" y="165" width="40" height="11" rx="3.5" fill="#c3cad6"/>
+
+  <g stroke="#247bbf" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M420 144 H436"/>
+    <path d="M430 138 L436 144 L430 150"/>
+  </g>
+
+  <rect x="252" y="228" width="340" height="32" rx="9" fill="#ffffff" stroke="#c3cad6"/>
+  <rect x="266" y="240" width="86" height="8" rx="4" fill="#c3cad6"/>
+  <rect x="512" y="237" width="66" height="14" rx="7" fill="#247bbf"/>
+</svg>

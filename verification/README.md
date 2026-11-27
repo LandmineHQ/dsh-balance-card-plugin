@@ -1,0 +1,25 @@
+# Verification harnesses
+
+Throwaway harnesses that exercise both halves of `@local/dsh-balance-card`. They
+are development tooling: they are not part of the published package (`files`
+omits this directory), and the plugin itself has no runtime dependencies.
+
+```powershell
+cd verification
+npm install            # react, react-dom, jsdom — only for dom-harness.mjs
+node host-harness.mjs  # Host routes, scripts, credentials, storage, limits
+node dom-harness.mjs   # real components in jsdom: provider → script → verify → display area
+```
+
+- `host-harness.mjs` mounts `apply()` against fake `storage`, `llm`, `settings`,
+  and `credentials` services plus a loopback echo endpoint. It deliberately
+  mounts the JSON backend 300 ms late, which is the startup race the plugin
+  retries, and asserts that no secret reaches a browser-shaped payload.
+- `dom-harness.mjs` loads `client.js` through a stub `window.__ModuleLoader__`,
+  renders both slot components with React 18, and stubs `fetch` with an
+  in-memory blueprint that mirrors the Host's rules (a run of an *unsaved* draft
+  never replaces a stored card's number).
+- `echo-server.mjs` is a manual aid for live checks against a running instance.
+
+Both harnesses exit non-zero on failure and print one `PASS`/`FAIL` line per
+assertion. Last run against this revision: host 29/29, DOM 34/34.

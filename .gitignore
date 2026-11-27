@@ -1,0 +1,10 @@
+# Dependencies and build output
+node_modules/
+.npm-cache/
+*.tgz
+package-lock.json
+
+# Editor and OS noise
+.vscode/
+Thumbs.db
+desktop.ini

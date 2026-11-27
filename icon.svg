@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Balance cards">
+  <defs>
+    <mask id="balance-card-coin-hole" maskUnits="userSpaceOnUse" x="19" y="17" width="15" height="15">
+      <rect x="19" y="17" width="15" height="15" fill="#ffffff"/>
+      <circle cx="26" cy="24.4" r="2.3" fill="#000000"/>
+    </mask>
+  </defs>
+  <g fill="none" stroke="#247bbf" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4.6" y="9" width="20.8" height="14.4" rx="3.2"/>
+    <path d="M9.6 13.4h8.2"/>
+    <path d="M9.6 18.2h4.8"/>
+  </g>
+  <circle cx="26" cy="24.4" r="5.6" fill="#247bbf" mask="url(#balance-card-coin-hole)"/>
+</svg>
