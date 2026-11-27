@@ -19,7 +19,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const React = (await import('react')).default
 const { createRoot } = await import('react-dom/client')
-const { act } = await import('react-dom/test-utils')
+const { act } = React
 
 let dictionaries = {}
 const registered = {}
@@ -72,6 +72,7 @@ const model = {
 }
 const clone = (value) => JSON.parse(JSON.stringify(value))
 const calls = []
+let refreshFails = false
 globalThis.fetch = async (url, init) => {
   const name = String(url).split('/api/balance-card/')[1]
   const body = init?.body === undefined ? undefined : JSON.parse(init.body)
@@ -107,7 +108,18 @@ globalThis.fetch = async (url, init) => {
     return Response.json({ ok: true, durable: true, state: clone(model) })
   }
   if (name === 'refresh') {
-    return Response.json({ ok: true, results: {}, state: clone(model) })
+    const ids = Array.isArray(body?.providerIds) ? body.providerIds : model.cards
+    const results = {}
+    for (const id of ids) {
+      const provider = model.providers.find((item) => item.id === id)
+      if (provider === undefined) continue
+      const result = refreshFails
+        ? { ok: false, error: 'temporary upstream failure', at: Date.now(), ms: 18 }
+        : { ok: true, amount: 130.25, display: '130.25', currency: 'PHOTON', at: Date.now(), ms: 42 }
+      results[id] = result
+      provider.result = result
+    }
+    return Response.json({ ok: true, results, state: clone(model) })
   }
   return new Response('not found', { status: 404 })
 }
@@ -184,12 +196,56 @@ await settle()
 check('layout call reached the Host', calls.some(([name, body]) => name === 'layout' && Array.isArray(body?.cards)), calls)
 check('display area shows the card', text().includes('已在显示区'), text().slice(0, 500))
 
+// Verify and add a second provider so the multi-card sidebar keeps one button per row.
+const deepseekRow = [...document.querySelectorAll('.bc-item')]
+  .find((row) => row.querySelector('.bc-item-name-text')?.textContent === 'DeepSeek')
+const deepseekEdit = [...(deepseekRow?.querySelectorAll('button') ?? [])]
+  .find((element) => element.textContent.trim() === '编辑')
+await click(deepseekEdit)
+await settle()
+await click(button('验证并保存'))
+await settle()
+await click(button('添加'))
+await settle()
+check('second verified provider can be added', JSON.stringify(model.cards) === '["bohrium-club-auto","deepseek"]', model.cards)
+const pageCards = [...document.querySelectorAll('.bc-page-card')]
+check('blueprint display cards retain their stacked card class', pageCards.length === 2 && pageCards.every((card) => card.querySelector('.bc-head') && card.querySelector('.bc-meta')), pageCards.map((card) => card.className))
+check('blueprint preview also keeps one refresh button per card', pageCards.every((card) => card.querySelector('.bc-refresh-btn')))
+const deepseekPageCard = pageCards.find((card) => card.querySelector('.bc-name')?.textContent === 'DeepSeek')
+await click(deepseekPageCard?.querySelector('.bc-refresh-btn'))
+await settle()
+check('blueprint preview refreshes only its provider', calls.some(([name, body]) => name === 'refresh' && JSON.stringify(body?.providerIds) === '["deepseek"]'), calls)
+check('blueprint preview reports refreshed amount', text().includes('余额刷新成功：DeepSeek · 130.25 PHOTON'), text())
+check('blueprint refresh feedback is announced to assistive tech', document.querySelector('.bc-toolbar + .bc-note[role="status"][aria-live="polite"]') !== null)
+
 await act(async () => { root.render(React.createElement(sidebar(), { wide: true, t: translate })) })
 await settle()
-check('sidebar card shows the provider', text().includes('Bohrium 波尔·科学空间'), text())
-check('sidebar card shows the amount', text().includes('128.40'), text())
+check('sidebar shows both providers', text().includes('Bohrium 波尔·科学空间') && text().includes('DeepSeek'), text())
+check('sidebar has one right-side refresh action per card', document.querySelectorAll('.bc-card .bc-card-right .bc-refresh-btn').length === 2)
 check('sidebar card names the unit', text().includes('PHOTON'), text())
-check('sidebar card refresh button present', document.querySelector('.bc-icon-btn') !== null)
+check('a persistent live region is mounted', document.querySelector('.bc-sr-only[aria-live="polite"]') !== null)
+const deepseekSidebarCard = [...document.querySelectorAll('.bc-card')]
+  .find((card) => card.querySelector('.bc-name')?.textContent === 'DeepSeek')
+const deepseekRefreshButton = deepseekSidebarCard?.querySelector('.bc-refresh-btn')
+check('refresh button names its provider accessibly', deepseekRefreshButton?.getAttribute('aria-label') === '刷新DeepSeek余额', deepseekRefreshButton?.getAttribute('aria-label'))
+await click(deepseekRefreshButton)
+await settle()
+check('manual refresh queries only the clicked provider', calls.some(([name, body]) => name === 'refresh' && JSON.stringify(body?.providerIds) === '["deepseek"]'), calls)
+check('manual refresh announces provider and returned amount', text().includes('余额刷新成功：DeepSeek · 130.25 PHOTON'), text())
+check('manual refresh adopts the returned amount', text().includes('130.25'), text())
+const firstAnnouncement = document.querySelector('.bc-sr-only')?.textContent
+check('visual toast does not intercept sidebar clicks', window.getComputedStyle(document.querySelector('.bc-toast')).pointerEvents === 'none')
+await click(deepseekRefreshButton)
+await settle()
+check('same-result refresh changes the live announcement node text', document.querySelector('.bc-sr-only')?.textContent !== firstAnnouncement)
+refreshFails = true
+const bohriumSidebarCard = [...document.querySelectorAll('.bc-card')]
+  .find((card) => card.querySelector('.bc-name')?.textContent === 'Bohrium 波尔·科学空间')
+await click(bohriumSidebarCard?.querySelector('.bc-refresh-btn'))
+await settle()
+check('manual refresh reports an upstream failure', text().includes('刷新Bohrium 波尔·科学空间失败：temporary upstream failure'), text())
+const storedResultAfterRefreshFailure = clone(model.providers[0].result)
+refreshFails = false
 
 await act(async () => { root.render(React.createElement(sidebar(), { wide: false, t: translate })) })
 await settle()
@@ -206,7 +262,7 @@ await click(button('验证并保存'))
 await settle()
 check('failed verification is reported', text().includes('HTTP 401'), text().slice(-400))
 check('unsaved failure leaves the stored chip verified', text().includes('已验证'), text().slice(0, 400))
-check('unsaved failure leaves the card amount alone', text().includes('128.40'), text().slice(-600))
+check('unsaved failure leaves the stored refresh result alone', JSON.stringify(model.providers[0].result) === JSON.stringify(storedResultAfterRefreshFailure), model.providers[0].result)
 
 await click(button('保存'))
 await settle()

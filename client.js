@@ -92,7 +92,11 @@ window.__ModuleLoader__.load({
       refreshAll: 'Refresh all',
       refreshing: 'Refreshing…',
       refresh: 'Refresh',
-      refreshOne: 'Refresh this balance',
+      refreshOne: 'Refresh {provider} balance',
+      refreshingOne: 'Refreshing {provider} balance',
+      refreshSuccess: 'Balance refreshed: {provider} · {amount}',
+      refreshAllSuccess: 'All balances refreshed successfully.',
+      refreshFailedFor: 'Could not refresh {provider}: {error}',
       refreshFailed: 'Refresh failed',
       interval: 'Auto refresh',
       minutes: 'min',
@@ -165,7 +169,11 @@ window.__ModuleLoader__.load({
       refreshAll: '全部刷新',
       refreshing: '刷新中…',
       refresh: '刷新',
-      refreshOne: '刷新该余额',
+      refreshOne: '刷新{provider}余额',
+      refreshingOne: '正在刷新{provider}余额',
+      refreshSuccess: '余额刷新成功：{provider} · {amount}',
+      refreshAllSuccess: '全部余额刷新成功。',
+      refreshFailedFor: '刷新{provider}失败：{error}',
       refreshFailed: '刷新失败',
       interval: '自动刷新',
       minutes: '分钟',
@@ -187,23 +195,36 @@ window.__ModuleLoader__.load({
 
     /** Every rule uses an alias token or a layout value; nothing is themed by hand. */
     const CSS = `
-.bc-root { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-width: 0; overflow: hidden; box-sizing: border-box; padding: 0 6px 2px; }
-.bc-card { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 7px 9px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.bc-root { position: relative; display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-width: 0; overflow: visible; box-sizing: border-box; padding: 0 6px 2px; }
+.bc-card { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 5px 7px 5px 9px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
 .bc-card[data-tone='error'] { border-color: var(--dsw-alias-state-error-primary); }
-.bc-card[data-compact='true'] { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; }
-.bc-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.bc-card[data-compact='true'] .bc-head { flex: 1 1 auto; }
-.bc-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.45; color: var(--dsw-alias-label-secondary); }
-.bc-amount { display: flex; align-items: baseline; gap: 2px; min-width: 0; font-size: 16px; line-height: 1.35; font-weight: 600; letter-spacing: 0.2px; }
-.bc-card[data-compact='true'] .bc-amount { flex: none; font-size: 13px; }
-.bc-amount[data-tone='error'] { font-size: 12px; font-weight: 500; color: var(--dsw-alias-state-error-primary); }
-.bc-symbol { font-size: 11px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
-.bc-number { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The blueprint page uses stacked preview cards, separate from sidebar rows. */
+.bc-card.bc-page-card { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 1px; padding: 7px 9px; }
+.bc-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.bc-head .bc-name { flex: 1 1 auto; }
+.bc-page-card .bc-amount { justify-content: flex-start; font-size: 16px; }
+.bc-page-card-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+.bc-icon-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.bc-icon-btn:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.bc-icon-btn:disabled { opacity: 0.45; cursor: default; }
+.bc-card-left { flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.bc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.45; color: var(--dsw-alias-label-secondary); }
 .bc-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
 .bc-meta[data-tone='error'] { color: var(--dsw-alias-state-error-primary); }
-.bc-icon-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 11px; line-height: 1; cursor: pointer; }
-.bc-icon-btn:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
-.bc-icon-btn:disabled { opacity: 0.5; cursor: default; }
+.bc-card-right { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bc-amount { display: flex; align-items: baseline; justify-content: flex-end; gap: 2px; min-width: 0; font-size: 13px; line-height: 1.35; font-weight: 600; letter-spacing: 0.15px; font-variant-numeric: tabular-nums; }
+.bc-amount[data-tone='error'] { font-size: 11px; font-weight: 500; color: var(--dsw-alias-state-error-primary); }
+.bc-symbol { flex: none; font-size: 10px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.bc-number { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-refresh-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
+.bc-refresh-btn:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.bc-refresh-btn:disabled { opacity: 0.5; cursor: default; }
+.bc-refresh-btn[data-busy='true'] { color: var(--dsw-alias-brand-primary); }
+.bc-refresh-btn:focus-visible, .bc-icon-btn:focus-visible, .bc-btn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.bc-toast { position: absolute; z-index: 2; inset-inline: 6px; bottom: calc(100% + 4px); display: flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 100%; padding: 5px 8px; border: 1px solid var(--dsw-alias-state-success-primary); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-state-success-primary); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; pointer-events: none; }
+.bc-page-card-actions .bc-icon-btn { width: 24px; height: 24px; }
+.bc-toast[data-tone='error'] { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+.bc-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .bc-page { display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 760px; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.6; }
 .bc-page-head { display: flex; flex-direction: column; gap: 4px; }
@@ -384,6 +405,16 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Concise textual amount for success feedback.
+     * @param {{sign: string, text: string, code: string} | null} amount - formatted amount.
+     * @returns {string} a value with its vendor-specific unit retained.
+     */
+    function amountLabel(amount) {
+      if (amount === null) return '—'
+      return `${amount.sign}${amount.text}${amount.code === '' ? '' : ` ${amount.code}`}`
+    }
+
+    /**
      * Describe how long ago a run settled.
      * @param {number | null | undefined} at - epoch milliseconds.
      * @param {(key: string, params?: object) => string} t - dictionary reader.
@@ -417,44 +448,49 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * One card tile in the sidebar.
-     * @param {{provider: object | undefined, id: string, busy: boolean, error: string | null, onRefresh: Function, t: Function}} props
-     *   - the provider entry, its controls, and the last refresh failure.
-     * @returns {unknown} the tile.
+     * One balance row in the sidebar. The refresh action stays at the far right
+     * regardless of the number of selected providers.
+     * @param {{provider: object | undefined, id: string, busy: boolean, onRefresh: Function, t: Function}} props
+     *   - provider data, the per-card busy state, and its refresh action.
+     * @returns {unknown} the balance row.
      */
     function CardTile(props) {
-      const { provider, id, busy, error, onRefresh, t } = props
+      const { provider, id, busy, onRefresh, t } = props
       const name = provider === undefined ? id : provider.displayName
       const result = provider?.result ?? null
       const amount = formatAmount(result)
       const failed = result !== null && result !== undefined && result.ok === false
       const meta = failed
         ? (result.error ?? t('queryFailed'))
-        : error !== null
-          ? t('refreshFailed')
-          : amount === null
-            ? t('never')
-            : `${relativeTime(result.at, t)}${typeof result.label === 'string' && result.label !== '' ? ` · ${result.label}` : ''}`
-      const title = error !== null ? `${name} · ${t('refreshFailed')}: ${error}` : meta
-      return h('div', { className: 'bc-card', 'data-tone': failed || error !== null ? 'error' : 'idle' },
-        h('div', { className: 'bc-head' },
+        : amount === null
+          ? t('never')
+          : relativeTime(result.at, t)
+      const error = failed
+      return h('div', { className: 'bc-card', 'data-tone': error ? 'error' : 'idle' },
+        h('div', { className: 'bc-card-left' },
           h('span', { className: 'bc-name', title: name }, name),
+          h('span', { className: 'bc-meta', 'data-tone': error ? 'error' : 'idle', title: failed ? result.error : meta }, meta)),
+        h('div', { className: 'bc-card-right' },
+          failed
+            ? h('div', { className: 'bc-amount', 'data-tone': 'error', title: result.error }, h('span', { className: 'bc-number' }, t('queryFailed')))
+            : h('div', { className: 'bc-amount', title: amount === null ? undefined : `${amount.sign}${amount.text}${amount.code === '' ? '' : ` ${amount.code}`}` },
+              amount === null ? h('span', { className: 'bc-number' }, '—') : amountParts(amount)),
           h('button', {
-            type: 'button', className: 'bc-icon-btn', title: t('refreshOne'), 'aria-label': t('refreshOne'),
-            disabled: busy, onClick: (event) => { event.preventDefault(); event.stopPropagation(); onRefresh() },
-          }, '↻')),
-        failed
-          ? h('div', { className: 'bc-amount', 'data-tone': 'error' }, h('span', { className: 'bc-number', title: result.error }, t('queryFailed')))
-          : h('div', { className: 'bc-amount' }, amount === null ? h('span', { className: 'bc-number' }, '—') : amountParts(amount)),
-        h('div', { className: 'bc-meta', 'data-tone': failed || error !== null ? 'error' : 'idle', title }, meta))
+            type: 'button',
+            className: 'bc-refresh-btn',
+            'data-busy': busy ? 'true' : 'false',
+            title: busy ? t('refreshingOne', { provider: name }) : t('refreshOne', { provider: name }),
+            'aria-label': busy ? t('refreshingOne', { provider: name }) : t('refreshOne', { provider: name }),
+            'aria-busy': busy,
+            disabled: busy,
+            onClick: (event) => { event.preventDefault(); event.stopPropagation(); onRefresh() },
+          }, busy ? '…' : '↻')))
     }
 
     /**
-     * The sidebar card: one tile per provider in the display area.
-     *
-     * A card is only worth its space once it shows a number, so a mount that
-     * finds no stored result asks for one immediately instead of waiting for the
-     * first interval tick.
+     * The sidebar card: one row and one refresh button per selected provider.
+     * A manual refresh queries only the clicked provider and announces the actual
+     * per-provider result; scheduled refreshes do not generate toast noise.
      * @param {{wide: boolean, t: Function}} props - column state and dictionary reader.
      * @returns {unknown} the card column, or nothing while collapsed or empty.
      */
@@ -464,21 +500,64 @@ window.__ModuleLoader__.load({
       const data = snapshot.data
       const cards = data?.cards ?? []
       const minutes = data?.refreshMinutes ?? 10
-      const [busy, setBusy] = React.useState(false)
-      const [error, setError] = React.useState(null)
+      const [refreshing, setRefreshing] = React.useState({})
+      const [toast, setToast] = React.useState(null)
+      const toastTimer = React.useRef(null)
+      const announcementSequence = React.useRef(0)
 
-      const refresh = React.useCallback(async (providerIds) => {
-        setBusy(true)
-        try {
-          await store.refresh(providerIds)
-          setError(null)
-        } catch (failure) {
-          // Keep the previous numbers; report the round itself as failed.
-          setError(failure instanceof Error ? failure.message : String(failure))
-        } finally {
-          setBusy(false)
-        }
+      const announce = React.useCallback((tone, message) => {
+        if (toastTimer.current !== null) clearTimeout(toastTimer.current)
+        announcementSequence.current += 1
+        setToast({ tone, message, sequence: announcementSequence.current })
+        toastTimer.current = setTimeout(() => {
+          toastTimer.current = null
+          setToast(null)
+        }, 2600)
       }, [])
+
+      React.useEffect(() => () => {
+        if (toastTimer.current !== null) clearTimeout(toastTimer.current)
+      }, [])
+
+      const refresh = React.useCallback(async (providerIds, notify = false) => {
+        const current = store.get().data
+        const ids = providerIds ?? current?.cards ?? []
+        if (ids.length === 0) return
+        setRefreshing((active) => {
+          const next = { ...active }
+          for (const id of ids) next[id] = true
+          return next
+        })
+        try {
+          const results = await store.refresh(ids)
+          if (notify) {
+            const failedId = ids.find((id) => results[id]?.ok !== true)
+            if (failedId !== undefined) {
+              const provider = current?.providers.find((candidate) => candidate.id === failedId)
+              const error = results[failedId]?.error ?? t('queryFailed')
+              announce('error', t('refreshFailedFor', { provider: provider?.displayName ?? failedId, error }))
+            } else {
+              const id = ids[0]
+              const provider = current?.providers.find((candidate) => candidate.id === id)
+              const amount = formatAmount(results[id])
+              announce('ok', t('refreshSuccess', { provider: provider?.displayName ?? id, amount: amountLabel(amount) }))
+            }
+          }
+        } catch (failure) {
+          if (notify) {
+            const id = ids[0]
+            const provider = current?.providers.find((candidate) => candidate.id === id)
+            const error = failure instanceof Error ? failure.message : String(failure)
+            announce('error', t('refreshFailedFor', { provider: provider?.displayName ?? id, error }))
+          }
+        } finally {
+          setRefreshing((active) => {
+            const next = { ...active }
+            for (const id of ids) delete next[id]
+            return next
+          })
+        }
+      }, [announce, t])
 
       React.useEffect(() => {
         let cancelled = false
@@ -501,34 +580,26 @@ window.__ModuleLoader__.load({
 
       if (!wide) return null
       if (cards.length === 0) return null
-      const compact = cards.length > 1
-      return h('div', { className: 'bc-root' }, cards.map((id) => {
-        const provider = data.providers.find(candidate => candidate.id === id)
-        if (compact && provider !== undefined) {
-          const result = provider.result
-          const amount = formatAmount(result)
-          const failed = result !== null && result !== undefined && result.ok === false
-          const summary = [
-            provider.displayName,
-            failed ? t('queryFailed') : amount === null ? t('never') : `${amount.sign}${amount.text}${amount.code === '' ? '' : ` ${amount.code}`}`,
-            result === null || result === undefined ? null : relativeTime(result.at, t),
-            failed ? result.error : null,
-          ].filter(part => part !== null && part !== '').join(' · ')
-          return h('div', {
-            key: id, className: 'bc-card', 'data-compact': 'true', title: error === null ? summary : `${summary} · ${t('refreshFailed')}: ${error}`,
-            'data-tone': failed || error !== null ? 'error' : 'idle',
-          },
-          h('div', { className: 'bc-head' }, h('span', { className: 'bc-name', title: provider.displayName }, provider.displayName)),
-          h('div', { className: 'bc-amount', 'data-tone': failed ? 'error' : 'idle' },
-            failed ? h('span', { className: 'bc-number' }, t('queryFailed'))
-              : amount === null ? h('span', { className: 'bc-number' }, '—') : amountParts(amount)))
-        }
-        return h(CardTile, {
-          key: id, id, provider, busy, error,
+      return h('div', { className: 'bc-root' },
+        h('div', {
+          className: 'bc-sr-only',
+          role: 'status',
+          'aria-live': 'polite',
+          'aria-atomic': 'true',
+        }, toast === null ? '' : `${toast.message}${toast.sequence % 2 === 0 ? '\u200b' : '\u200c'}`),
+        toast === null ? null : h('div', {
+          className: 'bc-toast',
+          'data-tone': toast.tone,
+          'aria-hidden': 'true',
+        }, toast.message),
+        cards.map((id) => h(CardTile, {
+          key: id,
+          id,
+          provider: data.providers.find(candidate => candidate.id === id),
+          busy: refreshing[id] === true,
           t,
-          onRefresh: () => { void refresh([id]) },
-        })
-      }))
+          onRefresh: () => { void refresh([id], true) },
+        })))
     }
 
     /**
@@ -589,14 +660,14 @@ window.__ModuleLoader__.load({
           if (payload.state !== undefined) store.accept(payload.state)
           if (payload.result?.ok === true && persist) {
             setNotice({ tone: 'ok', key: 'saved' })
-            onVerified(provider.id)
+            if (pinned) onVerified(provider.id)
           }
         } catch (error) {
           setRun({ status: 'done', result: { ok: false, error: error instanceof Error ? error.message : String(error), ms: 0 } })
         } finally {
           setBusy(null)
         }
-      }, [currency, onVerified, provider.id, source, varsText])
+      }, [currency, onVerified, pinned, provider.id, source, varsText])
 
       const saveDraft = React.useCallback(async () => {
         setBusy('save')
@@ -692,7 +763,7 @@ window.__ModuleLoader__.load({
           }, busy === 'save' ? t('saving') : t('save')),
           notice !== null
             ? h('span', { className: 'bc-note', 'data-tone': notice.tone, role: 'status', 'aria-live': 'polite' },
-              notice.key === undefined ? notice.text : t(notice.key))
+              notice.key === undefined ? notice.text : t(notice.key, notice.params))
             : null),
         run === null ? null : h('div', {
           className: 'bc-result', role: 'status', 'aria-live': 'polite',
@@ -788,17 +859,50 @@ window.__ModuleLoader__.load({
         await layout(next)
       }, [cards, layout])
 
-      const refreshAll = React.useCallback(async () => {
+      const refreshOne = React.useCallback(async (id) => {
         setBusy(true)
         setNotice(null)
+        const provider = providers.find((candidate) => candidate.id === id)
         try {
-          await store.refresh()
+          const results = await store.refresh([id])
+          const result = results[id]
+          if (result?.ok === true) {
+            setNotice({
+              tone: 'ok',
+              key: 'refreshSuccess',
+              params: { provider: provider?.displayName ?? id, amount: amountLabel(formatAmount(result)) },
+            })
+          } else {
+            setNotice({
+              tone: 'error',
+              key: 'refreshFailedFor',
+              params: { provider: provider?.displayName ?? id, error: result?.error ?? t('queryFailed') },
+            })
+          }
         } catch (error) {
           setNotice({ tone: 'error', text: error instanceof Error ? error.message : String(error) })
         } finally {
           setBusy(false)
         }
-      }, [])
+      }, [providers, t])
+
+      const refreshAll = React.useCallback(async () => {
+        setBusy(true)
+        setNotice(null)
+        try {
+          const results = await store.refresh()
+          const failed = Object.entries(results).find(([, result]) => result?.ok !== true)
+          if (failed !== undefined) {
+            setNotice({ tone: 'error', text: failed[1]?.error ?? t('queryFailed') })
+          } else if (Object.keys(results).length > 0) {
+            setNotice({ tone: 'ok', text: t('refreshAllSuccess') })
+          }
+        } catch (error) {
+          setNotice({ tone: 'error', text: error instanceof Error ? error.message : String(error) })
+        } finally {
+          setBusy(false)
+        }
+      }, [t])
 
       if (snapshot.status === 'loading' && data === null) {
         return h('div', { className: 'bc-page' }, h('p', { className: 'bc-note' }, '…'))
@@ -847,7 +951,9 @@ window.__ModuleLoader__.load({
             className: 'bc-note',
             'data-tone': data?.durable === true ? 'idle' : 'warn',
           }, data?.durable === true ? t('durable') : t('notDurable'))),
-        notice === null ? null : h('p', { className: 'bc-note', 'data-tone': notice.tone ?? 'warn' }, notice.key === undefined ? notice.text : t(notice.key)),
+        notice === null ? null : h('p', {
+          className: 'bc-note', 'data-tone': notice.tone ?? 'warn', role: 'status', 'aria-live': 'polite',
+        }, notice.key === undefined ? notice.text : t(notice.key, notice.params)),
         h('div', { className: 'bc-columns' },
           h('div', { className: 'bc-column' },
             h('div', { className: 'bc-column-head' },
@@ -938,21 +1044,30 @@ window.__ModuleLoader__.load({
                 const result = provider.result
                 const amount = formatAmount(result)
                 const failed = result !== null && result !== undefined && result.ok === false
-                return h('div', { key: id, className: 'bc-card', 'data-tone': failed ? 'error' : 'idle' },
+                return h('div', { key: id, className: 'bc-card bc-page-card', 'data-tone': failed ? 'error' : 'idle' },
                   h('div', { className: 'bc-head' },
                     h('span', { className: 'bc-name', title: provider.displayName }, provider.displayName),
-                    h('button', {
-                      type: 'button', className: 'bc-icon-btn', title: t('moveUp'), 'aria-label': t('moveUp'),
-                      disabled: busy || index === 0, onClick: () => { void move(id, -1) },
-                    }, '↑'),
-                    h('button', {
-                      type: 'button', className: 'bc-icon-btn', title: t('moveDown'), 'aria-label': t('moveDown'),
-                      disabled: busy || index === cards.length - 1, onClick: () => { void move(id, 1) },
-                    }, '↓'),
-                    h('button', {
-                      type: 'button', className: 'bc-icon-btn', title: t('removeHint'), 'aria-label': t('removeHint'),
-                      disabled: busy, onClick: () => { void remove(id) },
-                    }, '×')),
+                    h('div', { className: 'bc-page-card-actions' },
+                      h('button', {
+                        type: 'button', className: 'bc-refresh-btn',
+                        title: busy ? t('refreshingOne', { provider: provider.displayName }) : t('refreshOne', { provider: provider.displayName }),
+                        'aria-label': busy ? t('refreshingOne', { provider: provider.displayName }) : t('refreshOne', { provider: provider.displayName }),
+                        'aria-busy': busy,
+                        disabled: busy,
+                        onClick: (event) => { event.preventDefault(); event.stopPropagation(); void refreshOne(id) },
+                      }, busy ? '…' : '↻'),
+                      h('button', {
+                        type: 'button', className: 'bc-icon-btn', title: t('moveUp'), 'aria-label': t('moveUp'),
+                        disabled: busy || index === 0, onClick: () => { void move(id, -1) },
+                      }, '↑'),
+                      h('button', {
+                        type: 'button', className: 'bc-icon-btn', title: t('moveDown'), 'aria-label': t('moveDown'),
+                        disabled: busy || index === cards.length - 1, onClick: () => { void move(id, 1) },
+                      }, '↓'),
+                      h('button', {
+                        type: 'button', className: 'bc-icon-btn', title: t('removeHint'), 'aria-label': t('removeHint'),
+                        disabled: busy, onClick: () => { void remove(id) },
+                      }, '×'))),
                   failed
                     ? h('div', { className: 'bc-amount', 'data-tone': 'error' }, h('span', { className: 'bc-number' }, t('queryFailed')))
                     : h('div', { className: 'bc-amount' }, amount === null ? h('span', { className: 'bc-number' }, '—') : amountParts(amount)),

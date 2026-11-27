@@ -22,4 +22,4 @@ node dom-harness.mjs   # real components in jsdom: provider → script → verif
 - `echo-server.mjs` is a manual aid for live checks against a running instance.
 
 Both harnesses exit non-zero on failure and print one `PASS`/`FAIL` line per
-assertion. Last run against this revision: host 29/29, DOM 34/34.
+assertion. Last run against this revision: host 29/29, DOM 47/47.

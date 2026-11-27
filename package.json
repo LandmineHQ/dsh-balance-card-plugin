@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-balance-card",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Show each configured model provider's balance in the left column, from a custom query script you write per provider.",

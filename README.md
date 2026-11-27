@@ -11,7 +11,7 @@ Open **Plugins → Add plugin** and give it the repository address, pinned to a
 tag:
 
 ```
-github:LandmineHQ/dsh-balance-card-plugin#v1.0.0
+github:LandmineHQ/dsh-balance-card-plugin#v1.0.1
 ```
 
 The plugin manager records the dependency *and* adds the bundle to
@@ -24,18 +24,21 @@ browser half uses the React instance the Web bundle already provides.
 
 ## Where it appears
 
-- **Sidebar card** — `sidebar.footer.action`, above the account row. One card per
-  provider in the display area; with more than one provider the cards collapse
-  into compact rows. A collapsed sidebar hides the cards. The card queries once
-  on mount when it has no stored number, then on the configured interval.
+- **Sidebar card** — `sidebar.footer.action`, above the account row. One row per
+  provider in the display area; each row puts its name at the left, amount and a
+  refresh button at the right. A collapsed sidebar hides the rows. Each button
+  immediately queries only that provider and announces success with the updated
+  amount, or explains failure. Cards also query on mount when no result is stored,
+  then on the configured interval.
 - **Settings page** — `settings.section` → **Balance cards**. Every configured
   provider is a list item with its own edit button and status. A provider with a
   verified script can be dragged into the display area, or added with the same
-  row's **Add** button.
+  row's **Add** button. Display-area previews also have a right-side per-provider
+  refresh button.
 
 Every action has a non-drag equivalent, so HTML5 drag-and-drop is never the only
-route: **Add** for entry, `↑`/`↓` for order, `×` for removal, **Refresh** for a
-single balance, **Refresh all** for the column.
+route: **Add** for entry, `↑`/`↓` for order, `×` for removal, each row's right-
+side refresh button for one balance, and **Refresh all** for the column.
 
 ## The script contract
 
