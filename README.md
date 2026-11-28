@@ -11,7 +11,7 @@ Open **Plugins → Add plugin** and give it the repository address, pinned to a
 tag:
 
 ```
-github:LandmineHQ/dsh-balance-card-plugin#v1.0.1
+github:LandmineHQ/dsh-balance-card-plugin#v1.1.0
 ```
 
 The plugin manager records the dependency *and* adds the bundle to
@@ -30,11 +30,14 @@ browser half uses the React instance the Web bundle already provides.
   immediately queries only that provider and announces success with the updated
   amount, or explains failure. Cards also query on mount when no result is stored,
   then on the configured interval.
-- **Settings page** — `settings.section` → **Balance cards**. Every configured
-  provider is a list item with its own edit button and status. A provider with a
-  verified script can be dragged into the display area, or added with the same
-  row's **Add** button. Display-area previews also have a right-side per-provider
-  refresh button.
+- **Plugin row configuration** — `plugins.row.config`, keyed
+  `@local/dsh-balance-card#balance-card`. The plugin's own row in **Settings →
+  Plugins** carries a one-line summary and a configure control that opens the
+  blueprint page, headed by this bundle's display title and description. Every
+  configured provider is a list item with its own edit button and status. A
+  provider with a verified script can be dragged into the display area, or added
+  with the same row's **Add** button. Display-area previews also have a right-side
+  per-provider refresh button. Nothing is added to the Settings navigation.
 
 Every action has a non-drag equivalent, so HTML5 drag-and-drop is never the only
 route: **Add** for entry, `↑`/`↓` for order, `×` for removal, each row's right-
@@ -116,7 +119,7 @@ dev dependencies and are excluded from the published package.
 | Path | Purpose |
 |---|---|
 | `index.js` | Host half: provider directory, script runner, blueprint persistence, five `/api/balance-card/*` routes |
-| `client.js` | Browser half: `sidebar.footer.action` card and the `settings.section` blueprint page |
+| `client.js` | Browser half: `sidebar.footer.action` card and the `plugins.row.config` blueprint page |
 | `cordis.patch.yml` | Inserts the `balance-card` row |
 | `locale/en.json`, `locale/zh.json` | Display metadata (`meta.title`, `meta.description`, `meta.detail`) |
 | `docs/` | Detail image referenced by `meta.detail` |

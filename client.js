@@ -1,14 +1,15 @@
 /**
  * Browser half of the balance-card bundle.
  *
- * Two surfaces share one module-level store, so saving in Settings reaches the
+ * Two surfaces share one module-level store, so saving a script reaches the
  * sidebar card immediately:
  *
  * - `sidebar.footer.action` — the small card under the session list, beside the
- *   account row, one tile per provider the user dropped into the display area.
- * - `settings.section` — the blueprint page: every configured provider as a
- *   list item with its own edit button, a code editor for that provider's query
- *   script, and the display area only verified providers may enter by dragging.
+ *   account row, one row per provider the user dropped into the display area.
+ * - `plugins.row.config` — the blueprint page, opened from this plugin's own row
+ *   in the Plugins page: every configured provider as a list item with its own
+ *   edit button, a code editor for that provider's query script, and the display
+ *   area only verified providers may enter by dragging.
  *
  * Nothing here imports a Harness Client package: the card and the page are plain
  * React over the theme's alias tokens, and every Host call is one authenticated
@@ -22,6 +23,10 @@ window.__ModuleLoader__.load({
 
     /** Dictionary namespace owned by this bundle. */
     const NS = 'balanceCard'
+    /** This package's name, as the bundle patch and the client manifest declare it. */
+    const PACKAGE_NAME = '@local/dsh-balance-card'
+    /** Row id the bundle patch inserts; the Plugins page keys its configuration by it. */
+    const ENTRY_ID = 'balance-card'
     /** Route base the Host half registers on the shared authenticated channel. */
     const ROUTE_BASE = 'api/balance-card'
     /** How long a state read stays fresh before a surface reads again. */
@@ -41,9 +46,9 @@ window.__ModuleLoader__.load({
 
     /** English copy. */
     const en = {
-      nav: 'Balance cards',
-      title: 'Balance cards',
-      intro: 'Each configured provider can carry one query script. A provider with a verified script can be dragged into the display area, where its balance shows beside the account row.',
+      summaryEmpty: 'No provider selected',
+      summaryLine: 'Showing {count} provider(s) · refresh every {minutes} min',
+      pageIntro: 'Every configured provider is a list item with its own query script. A verified provider can be dragged into the display area, where its balance shows beside the account row.',
       durable: 'The blueprint is stored on this machine.',
       notDurable: 'No JSON storage backend is loaded, so this blueprint lives in memory for this process only.',
       providers: 'Providers',
@@ -118,9 +123,9 @@ window.__ModuleLoader__.load({
 
     /** Simplified Chinese copy. */
     const zh = {
-      nav: '余额卡片',
-      title: '余额卡片',
-      intro: '每个已配置的提供方都可以编写一段查询脚本。验证通过的提供方可以拖入显示区，它的余额会显示在左侧账号栏旁边。',
+      summaryEmpty: '未选择提供方',
+      summaryLine: '已显示 {count} 个提供方 · 每 {minutes} 分钟刷新',
+      pageIntro: '每个已配置的提供方都是一个可编辑的列表项，各自拥有查询脚本。验证通过的提供方可以拖入显示区，它的余额会显示在左侧账号栏旁边。',
       durable: '蓝图保存在本机。',
       notDurable: '未加载 JSON 存储后端，本次蓝图只保存在内存中，重启后丢失。',
       providers: '提供方',
@@ -227,9 +232,8 @@ window.__ModuleLoader__.load({
 .bc-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .bc-page { display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 760px; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.6; }
-.bc-page-head { display: flex; flex-direction: column; gap: 4px; }
-.bc-page-title { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 600; }
 .bc-page-intro { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12.5px; }
+.bc-summary { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
 .bc-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .bc-note { font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .bc-note[data-tone='warn'] { color: var(--dsw-alias-state-warn-primary); }
@@ -918,9 +922,7 @@ window.__ModuleLoader__.load({
       const editingProvider = editing === null ? undefined : providers.find(candidate => candidate.id === editing)
 
       return h('div', { className: 'bc-page' },
-        h('div', { className: 'bc-page-head' },
-          h('h2', { className: 'bc-page-title' }, t('title')),
-          h('p', { className: 'bc-page-intro' }, t('intro'))),
+        h('p', { className: 'bc-page-intro' }, t('pageIntro')),
         h('div', { className: 'bc-toolbar' },
           h('button', {
             type: 'button', className: 'bc-btn', disabled: busy,
@@ -1090,6 +1092,36 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * The one-liner the Plugins page shows on this plugin's row before its
+     * configuration page is opened.
+     * @param {{t: Function}} props - dictionary reader.
+     * @returns {unknown} the row summary.
+     */
+    function RowSummary(props) {
+      const { t } = props
+      const snapshot = React.useSyncExternalStore(store.subscribe, store.get)
+      React.useEffect(() => { void store.load() }, [])
+      const data = snapshot.data
+      if (data === null) return h('span', { className: 'bc-summary' }, '…')
+      if (data.cards.length === 0) return h('span', { className: 'bc-summary' }, t('summaryEmpty'))
+      return h('span', { className: 'bc-summary' }, t('summaryLine', { count: data.cards.length, minutes: data.refreshMinutes }))
+    }
+
+    /**
+     * The configuration entry the Plugins page asks this plugin for: a one-line
+     * summary on the row, and the full blueprint on the entry's own page. The
+     * page is headed by the host with this bundle's display title and
+     * description, so the blueprint starts at its own controls.
+     * @param {{view: 'summary' | 'page', t: Function}} props - requested view and dictionary reader.
+     * @returns {unknown} the summary or the configuration page.
+     */
+    function PluginConfigEntry(props) {
+      const { t } = props
+      if (props.view === 'summary') return h(RowSummary, { t })
+      return h(BlueprintPage, { t })
+    }
+
+    /**
      * Mount both surfaces. Registrations are effects so a reload or a slot
      * collapse removes exactly what this bundle contributed.
      * @param {object} ctx - the Client plugin context.
@@ -1110,13 +1142,14 @@ window.__ModuleLoader__.load({
         order: 10,
         locale: NS,
       }, SidebarCards)), 'balance-card: sidebar')
-      ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
-        name: 'settings.section',
-        id: 'balance-cards',
-        order: 40,
-        label: () => t('nav'),
+      // The configuration lives on this plugin's own row in the Plugins page,
+      // not in the Settings navigation: the row gains a configure control that
+      // opens the blueprint page under the bundle's display title.
+      ctx.effect(() => ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+        name: 'plugins.row.config',
+        key: `${PACKAGE_NAME}#${ENTRY_ID}`,
         locale: NS,
-      }, BlueprintPage)), 'balance-card: settings page')
+      }, PluginConfigEntry)), 'balance-card: plugin row configuration')
     }
 
     return { NS, apply, inject: ['slots', 'locale'] }

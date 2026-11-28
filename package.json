@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-balance-card",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Show each configured model provider's balance in the left column, from a custom query script you write per provider.",
@@ -42,7 +42,7 @@
       "immediately": true,
       "inject": [
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-settings-general",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
         "@deepseek-ai/dsh-client-ui-sidebar"
       ]
     }

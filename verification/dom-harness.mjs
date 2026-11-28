@@ -46,8 +46,9 @@ const ctx = {
   slots: {
     inject: (key, callback) => callback(),
     register: (options, component) => {
-      registered[options.id] = { options, component }
-      return () => { delete registered[options.id] }
+      const key = options.key ?? options.id
+      registered[key] = { options, component }
+      return () => { delete registered[key] }
     },
   },
 }
@@ -150,20 +151,27 @@ async function typeInto(element, value) {
 }
 
 const sidebar = () => registered['balance-card'].component
-const page = () => registered['balance-cards'].component
+const rowConfigKey = '@local/dsh-balance-card#balance-card'
+const page = () => registered[rowConfigKey].component
 
 check('dictionaries registered', Boolean(dictionaries.zh) && Boolean(dictionaries.en))
 check('sidebar component registered', registered['balance-card'] !== undefined, Object.keys(registered))
-check('settings page registered', registered['balance-cards'] !== undefined, Object.keys(registered))
-check('nav label resolves', registered['balance-cards'].options.label() === '余额卡片', registered['balance-cards'].options.label())
+check('plugin row configuration registered', registered[rowConfigKey] !== undefined, Object.keys(registered))
+check('settings section is no longer claimed', registered['balance-cards'] === undefined, Object.keys(registered))
+check('row configuration is keyed by package and row id', registered[rowConfigKey].options.name === 'plugins.row.config' && registered[rowConfigKey].options.key === rowConfigKey, registered[rowConfigKey].options)
 
 await act(async () => { root.render(React.createElement(sidebar(), { wide: true, t: translate })) })
 await settle()
 check('empty display area renders nothing', text() === '', text())
 
-await act(async () => { root.render(React.createElement(page(), { t: translate, close: () => {} })) })
+await act(async () => { root.render(React.createElement(page(), { view: 'summary', t: translate })) })
+await settle()
+check('row summary states an empty display area', text().trim() === '未选择提供方', text())
+
+await act(async () => { root.render(React.createElement(page(), { view: 'page', t: translate })) })
 await settle()
 check('page lists both providers', text().includes('Bohrium 波尔·科学空间') && text().includes('DeepSeek'), text().slice(0, 300))
+check('page does not repeat the host heading', !text().includes('余额卡片'), text().slice(0, 200))
 check('missing-script chip', (text().match(/未配置脚本/g) ?? []).length === 2, text().slice(0, 400))
 check('credential chips', text().includes('凭据已就绪') && text().includes('未找到凭据'), text().slice(0, 400))
 check('drop zone empty copy', text().includes('把已验证的提供方拖到这里'), text().slice(0, 400))
@@ -251,7 +259,11 @@ await act(async () => { root.render(React.createElement(sidebar(), { wide: false
 await settle()
 check('collapsed sidebar hides the card', text() === '', text())
 
-await act(async () => { root.render(React.createElement(page(), { t: translate, close: () => {} })) })
+await act(async () => { root.render(React.createElement(page(), { view: 'summary', t: translate })) })
+await settle()
+check('row summary reports the selected providers', text().includes('已显示 2 个提供方') && text().includes('每 10 分钟刷新'), text())
+
+await act(async () => { root.render(React.createElement(page(), { view: 'page', t: translate })) })
 await settle()
 await click(button('编辑'))
 await settle()
