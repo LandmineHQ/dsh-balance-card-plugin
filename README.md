@@ -11,7 +11,7 @@ Open **Plugins → Add plugin** and give it the repository address, pinned to a
 tag:
 
 ```
-github:LandmineHQ/dsh-balance-card-plugin#v1.1.0
+github:LandmineHQ/dsh-balance-card-plugin#v1.1.1
 ```
 
 The plugin manager records the dependency *and* adds the bundle to
@@ -31,13 +31,17 @@ browser half uses the React instance the Web bundle already provides.
   amount, or explains failure. Cards also query on mount when no result is stored,
   then on the configured interval.
 - **Plugin row configuration** — `plugins.row.config`, keyed
-  `@local/dsh-balance-card#balance-card`. The plugin's own row in **Settings →
-  Plugins** carries a one-line summary and a configure control that opens the
-  blueprint page, headed by this bundle's display title and description. Every
-  configured provider is a list item with its own edit button and status. A
-  provider with a verified script can be dragged into the display area, or added
-  with the same row's **Add** button. Display-area previews also have a right-side
-  per-provider refresh button. Nothing is added to the Settings navigation.
+  `@local/dsh-balance-card#balance-card`. On the **Plugins** page, this bundle's
+  own row carries a **Configure** control that opens the blueprint page, headed by
+  this bundle's display title and description. Every configured provider is a list
+  item with its own edit button and status. A provider with a verified script can
+  be dragged into the display area, or added with the same row's **Add** button.
+  Display-area previews also have a right-side per-provider refresh button.
+  Nothing is added to the Settings navigation.
+
+This bundle registers the row's page only, not `plugins.bundle.config`: the
+bundle page keeps the description and the row list, and configuration opens from
+the row it belongs to.
 
 Every action has a non-drag equivalent, so HTML5 drag-and-drop is never the only
 route: **Add** for entry, `↑`/`↓` for order, `×` for removal, each row's right-

@@ -166,7 +166,7 @@ check('empty display area renders nothing', text() === '', text())
 
 await act(async () => { root.render(React.createElement(page(), { view: 'summary', t: translate })) })
 await settle()
-check('row summary states an empty display area', text().trim() === '未选择提供方', text())
+check('summary view answers the contract without reading state', text().trim() === '提供方余额，每个提供方一段查询脚本', text())
 
 await act(async () => { root.render(React.createElement(page(), { view: 'page', t: translate })) })
 await settle()
@@ -258,10 +258,6 @@ refreshFails = false
 await act(async () => { root.render(React.createElement(sidebar(), { wide: false, t: translate })) })
 await settle()
 check('collapsed sidebar hides the card', text() === '', text())
-
-await act(async () => { root.render(React.createElement(page(), { view: 'summary', t: translate })) })
-await settle()
-check('row summary reports the selected providers', text().includes('已显示 2 个提供方') && text().includes('每 10 分钟刷新'), text())
 
 await act(async () => { root.render(React.createElement(page(), { view: 'page', t: translate })) })
 await settle()

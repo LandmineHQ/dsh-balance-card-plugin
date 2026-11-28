@@ -46,9 +46,7 @@ window.__ModuleLoader__.load({
 
     /** English copy. */
     const en = {
-      summaryEmpty: 'No provider selected',
-      summaryLine: 'Showing {count} provider(s) · refresh every {minutes} min',
-      pageIntro: 'Every configured provider is a list item with its own query script. A verified provider can be dragged into the display area, where its balance shows beside the account row.',
+      summary: 'Provider balances, one query script per provider',
       durable: 'The blueprint is stored on this machine.',
       notDurable: 'No JSON storage backend is loaded, so this blueprint lives in memory for this process only.',
       providers: 'Providers',
@@ -56,7 +54,6 @@ window.__ModuleLoader__.load({
       display: 'Display area',
       displayHint: 'Cards appear at the left, under the session list. Drag a verified provider here, or use Add.',
       noProviders: 'No configured provider yet. Add one under Settings → Models first.',
-      noCards: 'Nothing here yet.',
       dropHere: 'Drop a verified provider here',
       dragHint: 'Drag this item into the display area',
       needVerify: 'Verify the query script before adding this provider to the display area.',
@@ -64,9 +61,7 @@ window.__ModuleLoader__.load({
       editTitle: 'Query script',
       pickProvider: 'Provider',
       add: 'Add',
-      remove: 'Remove',
       inDisplay: 'In display area',
-      close: 'Close',
       back: 'Back',
       script: 'Script',
       scriptHint: 'A function that receives request(options[, callback]) and done(result). `request` resolves relative paths against the provider base URL and adds the resolved credential as a Bearer token unless the script sets one. Call done({ amount, currency }) — or return that object.',
@@ -74,7 +69,6 @@ window.__ModuleLoader__.load({
       variablesHint: 'One KEY=value per line, available to the script as ctx.vars.',
       currency: 'Currency',
       currencyHint: 'Used when the script returns a bare number, such as CNY or USD.',
-      template: 'Insert template',
       resetTemplate: 'Reset to template',
       verify: 'Verify and save',
       verifyOnly: 'Run only',
@@ -96,13 +90,12 @@ window.__ModuleLoader__.load({
       credentialSettings: 'Provider settings',
       refreshAll: 'Refresh all',
       refreshing: 'Refreshing…',
-      refresh: 'Refresh',
+      reload: 'Reload',
       refreshOne: 'Refresh {provider} balance',
       refreshingOne: 'Refreshing {provider} balance',
       refreshSuccess: 'Balance refreshed: {provider} · {amount}',
       refreshAllSuccess: 'All balances refreshed successfully.',
       refreshFailedFor: 'Could not refresh {provider}: {error}',
-      refreshFailed: 'Refresh failed',
       interval: 'Auto refresh',
       minutes: 'min',
       never: 'Never queried',
@@ -123,9 +116,7 @@ window.__ModuleLoader__.load({
 
     /** Simplified Chinese copy. */
     const zh = {
-      summaryEmpty: '未选择提供方',
-      summaryLine: '已显示 {count} 个提供方 · 每 {minutes} 分钟刷新',
-      pageIntro: '每个已配置的提供方都是一个可编辑的列表项，各自拥有查询脚本。验证通过的提供方可以拖入显示区，它的余额会显示在左侧账号栏旁边。',
+      summary: '提供方余额，每个提供方一段查询脚本',
       durable: '蓝图保存在本机。',
       notDurable: '未加载 JSON 存储后端，本次蓝图只保存在内存中，重启后丢失。',
       providers: '提供方',
@@ -133,7 +124,6 @@ window.__ModuleLoader__.load({
       display: '显示区',
       displayHint: '卡片显示在左侧会话列表下方。把已验证的提供方拖到这里，或点“添加”。',
       noProviders: '还没有已配置的提供方，请先在 设置 → 模型 中添加。',
-      noCards: '显示区还是空的。',
       dropHere: '把已验证的提供方拖到这里',
       dragHint: '把该项拖入显示区',
       needVerify: '请先验证查询脚本，再把它加入显示区。',
@@ -141,9 +131,7 @@ window.__ModuleLoader__.load({
       editTitle: '查询脚本',
       pickProvider: '提供方',
       add: '添加',
-      remove: '移除',
       inDisplay: '已在显示区',
-      close: '关闭',
       back: '返回',
       script: '脚本',
       scriptHint: '函数会收到 request(options[, callback]) 与 done(result)。request 会把相对路径拼到提供方 baseURL 上，并在脚本未自行设置时补上 Bearer 凭据。用 done({ amount, currency }) 交回结果，或直接返回该对象。',
@@ -151,7 +139,6 @@ window.__ModuleLoader__.load({
       variablesHint: '每行一个 KEY=value，脚本里通过 ctx.vars 读取。',
       currency: '币种',
       currencyHint: '脚本只返回数字时使用的币种，例如 CNY、USD。',
-      template: '插入模板',
       resetTemplate: '重置为模板',
       verify: '验证并保存',
       verifyOnly: '仅运行',
@@ -173,13 +160,12 @@ window.__ModuleLoader__.load({
       credentialSettings: '提供方设置',
       refreshAll: '全部刷新',
       refreshing: '刷新中…',
-      refresh: '刷新',
+      reload: '重新读取',
       refreshOne: '刷新{provider}余额',
       refreshingOne: '正在刷新{provider}余额',
       refreshSuccess: '余额刷新成功：{provider} · {amount}',
       refreshAllSuccess: '全部余额刷新成功。',
       refreshFailedFor: '刷新{provider}失败：{error}',
-      refreshFailed: '刷新失败',
       interval: '自动刷新',
       minutes: '分钟',
       never: '尚未查询',
@@ -232,8 +218,7 @@ window.__ModuleLoader__.load({
 .bc-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .bc-page { display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 760px; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.6; }
-.bc-page-intro { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12.5px; }
-.bc-summary { margin: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
+
 .bc-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .bc-note { font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .bc-note[data-tone='warn'] { color: var(--dsw-alias-state-warn-primary); }
@@ -800,7 +785,10 @@ window.__ModuleLoader__.load({
       const [editing, setEditing] = React.useState(null)
       const [dragging, setDragging] = React.useState(null)
       const [over, setOver] = React.useState(false)
-      const [busy, setBusy] = React.useState(false)
+      /** Which page-wide action is running: a write of the display area, or a refresh of every card. */
+      const [busy, setBusy] = React.useState(null)
+      /** Providers whose own balance query is running, so one card's button does not spin another's. */
+      const [refreshing, setRefreshing] = React.useState({})
       const [notice, setNotice] = React.useState(null)
       const [intervalDraft, setIntervalDraft] = React.useState(null)
 
@@ -812,16 +800,17 @@ window.__ModuleLoader__.load({
       const minutes = data?.refreshMinutes ?? 10
 
       const layout = React.useCallback(async (next, extra) => {
-        setBusy(true)
+        setBusy('layout')
         try {
           const payload = await call('layout', { ...extra, ...next === undefined ? {} : { cards: next } })
           if (payload.state !== undefined) store.accept(payload.state)
+          setNotice(null)
           return true
         } catch (error) {
           setNotice({ tone: 'error', text: error instanceof Error ? error.message : String(error) })
           return false
         } finally {
-          setBusy(false)
+          setBusy(null)
         }
       }, [])
 
@@ -864,7 +853,7 @@ window.__ModuleLoader__.load({
       }, [cards, layout])
 
       const refreshOne = React.useCallback(async (id) => {
-        setBusy(true)
+        setRefreshing((active) => ({ ...active, [id]: true }))
         setNotice(null)
         const provider = providers.find((candidate) => candidate.id === id)
         try {
@@ -886,12 +875,16 @@ window.__ModuleLoader__.load({
         } catch (error) {
           setNotice({ tone: 'error', text: error instanceof Error ? error.message : String(error) })
         } finally {
-          setBusy(false)
+          setRefreshing((active) => {
+            const next = { ...active }
+            delete next[id]
+            return next
+          })
         }
       }, [providers, t])
 
       const refreshAll = React.useCallback(async () => {
-        setBusy(true)
+        setBusy('refreshAll')
         setNotice(null)
         try {
           const results = await store.refresh()
@@ -904,7 +897,7 @@ window.__ModuleLoader__.load({
         } catch (error) {
           setNotice({ tone: 'error', text: error instanceof Error ? error.message : String(error) })
         } finally {
-          setBusy(false)
+          setBusy(null)
         }
       }, [t])
 
@@ -922,16 +915,15 @@ window.__ModuleLoader__.load({
       const editingProvider = editing === null ? undefined : providers.find(candidate => candidate.id === editing)
 
       return h('div', { className: 'bc-page' },
-        h('p', { className: 'bc-page-intro' }, t('pageIntro')),
         h('div', { className: 'bc-toolbar' },
           h('button', {
-            type: 'button', className: 'bc-btn', disabled: busy,
+            type: 'button', className: 'bc-btn', disabled: busy !== null,
             onClick: () => { void store.load({ maxAge: 0 }) },
-          }, t('refresh')),
+          }, t('reload')),
           h('button', {
-            type: 'button', className: 'bc-btn', 'data-variant': 'primary', disabled: busy || cards.length === 0,
+            type: 'button', className: 'bc-btn', 'data-variant': 'primary', disabled: busy !== null || cards.length === 0,
             onClick: () => { void refreshAll() },
-          }, busy ? t('refreshing') : t('refreshAll')),
+          }, busy === 'refreshAll' ? t('refreshing') : t('refreshAll')),
           h('label', { className: 'bc-note', style: { display: 'inline-flex', alignItems: 'center', gap: '6px' } },
             t('interval'),
             h('input', {
@@ -1006,7 +998,7 @@ window.__ModuleLoader__.load({
                     ? h('span', { className: 'bc-chip', 'data-tone': 'ok' }, t('inDisplay'))
                     : h('button', {
                       type: 'button', className: 'bc-btn', 'data-size': 'small',
-                      disabled: busy,
+                      disabled: busy !== null,
                       title: provider.verified === true ? undefined : t('needVerify'),
                       onClick: () => { void add(provider.id) },
                     }, t('add')),
@@ -1052,23 +1044,24 @@ window.__ModuleLoader__.load({
                     h('div', { className: 'bc-page-card-actions' },
                       h('button', {
                         type: 'button', className: 'bc-refresh-btn',
-                        title: busy ? t('refreshingOne', { provider: provider.displayName }) : t('refreshOne', { provider: provider.displayName }),
-                        'aria-label': busy ? t('refreshingOne', { provider: provider.displayName }) : t('refreshOne', { provider: provider.displayName }),
-                        'aria-busy': busy,
-                        disabled: busy,
+                        'data-busy': refreshing[id] === true ? 'true' : 'false',
+                        title: refreshing[id] === true ? t('refreshingOne', { provider: provider.displayName }) : t('refreshOne', { provider: provider.displayName }),
+                        'aria-label': refreshing[id] === true ? t('refreshingOne', { provider: provider.displayName }) : t('refreshOne', { provider: provider.displayName }),
+                        'aria-busy': refreshing[id] === true,
+                        disabled: refreshing[id] === true,
                         onClick: (event) => { event.preventDefault(); event.stopPropagation(); void refreshOne(id) },
-                      }, busy ? '…' : '↻'),
+                      }, refreshing[id] === true ? '…' : '↻'),
                       h('button', {
                         type: 'button', className: 'bc-icon-btn', title: t('moveUp'), 'aria-label': t('moveUp'),
-                        disabled: busy || index === 0, onClick: () => { void move(id, -1) },
+                        disabled: busy !== null || refreshing[id] === true || index === 0, onClick: () => { void move(id, -1) },
                       }, '↑'),
                       h('button', {
                         type: 'button', className: 'bc-icon-btn', title: t('moveDown'), 'aria-label': t('moveDown'),
-                        disabled: busy || index === cards.length - 1, onClick: () => { void move(id, 1) },
+                        disabled: busy !== null || refreshing[id] === true || index === cards.length - 1, onClick: () => { void move(id, 1) },
                       }, '↓'),
                       h('button', {
                         type: 'button', className: 'bc-icon-btn', title: t('removeHint'), 'aria-label': t('removeHint'),
-                        disabled: busy, onClick: () => { void remove(id) },
+                        disabled: busy !== null || refreshing[id] === true, onClick: () => { void remove(id) },
                       }, '×'))),
                   failed
                     ? h('div', { className: 'bc-amount', 'data-tone': 'error' }, h('span', { className: 'bc-number' }, t('queryFailed')))
@@ -1092,32 +1085,19 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The one-liner the Plugins page shows on this plugin's row before its
-     * configuration page is opened.
-     * @param {{t: Function}} props - dictionary reader.
-     * @returns {unknown} the row summary.
-     */
-    function RowSummary(props) {
-      const { t } = props
-      const snapshot = React.useSyncExternalStore(store.subscribe, store.get)
-      React.useEffect(() => { void store.load() }, [])
-      const data = snapshot.data
-      if (data === null) return h('span', { className: 'bc-summary' }, '…')
-      if (data.cards.length === 0) return h('span', { className: 'bc-summary' }, t('summaryEmpty'))
-      return h('span', { className: 'bc-summary' }, t('summaryLine', { count: data.cards.length, minutes: data.refreshMinutes }))
-    }
-
-    /**
-     * The configuration entry the Plugins page asks this plugin for: a one-line
-     * summary on the row, and the full blueprint on the entry's own page. The
-     * page is headed by the host with this bundle's display title and
-     * description, so the blueprint starts at its own controls.
+     * The configuration entry this plugin's own row asks for.
+     *
+     * The page is headed by the host with this bundle's display title and
+     * description, so the blueprint starts at its own controls. `summary` is the
+     * view a row's detail page chooses only when a package declares no
+     * description; this bundle declares one, so the branch exists to answer the
+     * contract rather than to carry state.
      * @param {{view: 'summary' | 'page', t: Function}} props - requested view and dictionary reader.
-     * @returns {unknown} the summary or the configuration page.
+     * @returns {unknown} the summary line or the configuration page.
      */
     function PluginConfigEntry(props) {
       const { t } = props
-      if (props.view === 'summary') return h(RowSummary, { t })
+      if (props.view === 'summary') return t('summary')
       return h(BlueprintPage, { t })
     }
 
@@ -1131,7 +1111,7 @@ window.__ModuleLoader__.load({
       ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'balance-card: dictionaries')
       ctx.effect(() => {
         const element = document.createElement('style')
-        element.setAttribute('data-plugin', '@local/dsh-balance-card')
+        element.setAttribute('data-plugin', PACKAGE_NAME)
         element.textContent = CSS
         document.head.appendChild(element)
         return () => { element.remove() }
