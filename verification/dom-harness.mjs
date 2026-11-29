@@ -24,12 +24,15 @@ const { act } = React
 let dictionaries = {}
 const registered = {}
 let moduleExports
+let lastFactory
+const requireShim = (specifier) => {
+  if (specifier === 'react') return React
+  throw new Error(`unexpected require: ${specifier}`)
+}
 globalThis.window.__ModuleLoader__ = {
   load: ({ factory }) => {
-    moduleExports = factory((specifier) => {
-      if (specifier === 'react') return React
-      throw new Error(`unexpected require: ${specifier}`)
-    })
+    lastFactory = factory
+    moduleExports = factory(requireShim)
   },
 }
 
@@ -74,10 +77,15 @@ const model = {
 const clone = (value) => JSON.parse(JSON.stringify(value))
 const calls = []
 let refreshFails = false
+let stateMissing = false
 globalThis.fetch = async (url, init) => {
   const name = String(url).split('/api/balance-card/')[1]
   const body = init?.body === undefined ? undefined : JSON.parse(init.body)
   calls.push([name, body])
+  // A disabled bundle never mounts its Host half, so its routes answer 404.
+  if (name === 'state' && stateMissing) {
+    return new Response(JSON.stringify({ ok: false, error: 'not found' }), { status: 404, headers: { 'content-type': 'application/json' } })
+  }
   if (name === 'state') return Response.json(clone(model))
   if (name === 'script') {
     const provider = model.providers.find((item) => item.id === body.providerId)
@@ -151,22 +159,19 @@ async function typeInto(element, value) {
 }
 
 const sidebar = () => registered['balance-card'].component
-const rowConfigKey = '@local/dsh-balance-card#balance-card'
-const page = () => registered[rowConfigKey].component
+const bundleConfigKey = '@local/dsh-balance-card'
+const page = () => registered[bundleConfigKey].component
 
 check('dictionaries registered', Boolean(dictionaries.zh) && Boolean(dictionaries.en))
 check('sidebar component registered', registered['balance-card'] !== undefined, Object.keys(registered))
-check('plugin row configuration registered', registered[rowConfigKey] !== undefined, Object.keys(registered))
+check('bundle configuration registered', registered[bundleConfigKey] !== undefined, Object.keys(registered))
 check('settings section is no longer claimed', registered['balance-cards'] === undefined, Object.keys(registered))
-check('row configuration is keyed by package and row id', registered[rowConfigKey].options.name === 'plugins.row.config' && registered[rowConfigKey].options.key === rowConfigKey, registered[rowConfigKey].options)
+check('configuration is registered at the bundle level, not per row', registered['@local/dsh-balance-card#balance-card'] === undefined, Object.keys(registered))
+check('bundle configuration is keyed by package name', registered[bundleConfigKey].options.name === 'plugins.bundle.config' && registered[bundleConfigKey].options.key === bundleConfigKey, registered[bundleConfigKey].options)
 
 await act(async () => { root.render(React.createElement(sidebar(), { wide: true, t: translate })) })
 await settle()
 check('empty display area renders nothing', text() === '', text())
-
-await act(async () => { root.render(React.createElement(page(), { view: 'summary', t: translate })) })
-await settle()
-check('summary view answers the contract without reading state', text().trim() === '提供方余额，每个提供方一段查询脚本', text())
 
 await act(async () => { root.render(React.createElement(page(), { view: 'page', t: translate })) })
 await settle()
@@ -275,6 +280,18 @@ check('unsaved failure leaves the stored refresh result alone', JSON.stringify(m
 await click(button('保存'))
 await settle()
 check('saving an unverified script says it needs a re-verify', text().includes('重新验证后才能回到显示区'), text().slice(-400))
+
+// The section renders while the bundle is on, but the row's Host half can be off
+// on its own; the 404 then has to name that remedy. A second factory run gives
+// this check its own store, since state is otherwise cached.
+stateMissing = true
+moduleExports = lastFactory(requireShim)
+await act(async () => { moduleExports.apply(ctx) })
+await settle()
+await act(async () => { root.render(React.createElement(page(), { view: 'page', t: translate })) })
+await settle()
+check('a stopped component explains the 404 and keeps a re-read control', text().includes('本插件的组件当前未运行') && buttons('重新读取').length === 1, text())
+stateMissing = false
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`)
 process.exit(failures === 0 ? 0 : 1)

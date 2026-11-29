@@ -16,10 +16,12 @@ node dom-harness.mjs   # real components in jsdom: provider → script → verif
   mounts the JSON backend 300 ms late, which is the startup race the plugin
   retries, and asserts that no secret reaches a browser-shaped payload.
 - `dom-harness.mjs` loads `client.js` through a stub `window.__ModuleLoader__`,
-  renders the sidebar card plus the plugin row's `summary` and `page` views with
-  React 18, and stubs `fetch` with an in-memory blueprint that mirrors the Host's
-  rules (a run of an *unsaved* draft never replaces a stored card's number).
+  renders the sidebar card and the bundle's configuration page with React 18, and
+  stubs `fetch` with an in-memory blueprint that mirrors the Host's rules (a run
+  of an *unsaved* draft never replaces a stored card's number). Its last check
+  re-runs the factory so the 404 a stopped component returns can be exercised
+  against a store that has no cached state.
 - `echo-server.mjs` is a manual aid for live checks against a running instance.
 
 Both harnesses exit non-zero on failure and print one `PASS`/`FAIL` line per
-assertion. Last run against this revision: host 29/29, DOM 50/50.
+assertion. Last run against this revision: host 29/29, DOM 51/51.

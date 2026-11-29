@@ -11,7 +11,7 @@ Open **Plugins → Add plugin** and give it the repository address, pinned to a
 tag:
 
 ```
-github:LandmineHQ/dsh-balance-card-plugin#v1.1.1
+github:LandmineHQ/dsh-balance-card-plugin#v1.2.0
 ```
 
 The plugin manager records the dependency *and* adds the bundle to
@@ -30,18 +30,19 @@ browser half uses the React instance the Web bundle already provides.
   immediately queries only that provider and announces success with the updated
   amount, or explains failure. Cards also query on mount when no result is stored,
   then on the configured interval.
-- **Plugin row configuration** — `plugins.row.config`, keyed
-  `@local/dsh-balance-card#balance-card`. On the **Plugins** page, this bundle's
-  own row carries a **Configure** control that opens the blueprint page, headed by
-  this bundle's display title and description. Every configured provider is a list
-  item with its own edit button and status. A provider with a verified script can
-  be dragged into the display area, or added with the same row's **Add** button.
-  Display-area previews also have a right-side per-provider refresh button.
-  Nothing is added to the Settings navigation.
+- **Bundle configuration** — `plugins.bundle.config`, keyed by the package name.
+  The blueprint renders directly on this bundle's page in the **Plugins** page,
+  between its description and its single row, so nothing hides behind a per-row
+  configure control and nothing is added to the Settings navigation. Every
+  configured provider is a list item with its own edit button and status. A
+  provider with a verified script can be dragged into the display area, or added
+  with the same row's **Add** button. Display-area previews also have a
+  right-side per-provider refresh button.
 
-This bundle registers the row's page only, not `plugins.bundle.config`: the
-bundle page keeps the description and the row list, and configuration opens from
-the row it belongs to.
+This bundle registers the bundle's configuration only, not `plugins.row.config`:
+one purpose, one row, one configuration surface. The page carries a single
+feature image as its detail document; functionality and usage stay in
+`meta.description`.
 
 Every action has a non-drag equivalent, so HTML5 drag-and-drop is never the only
 route: **Add** for entry, `↑`/`↓` for order, `×` for removal, each row's right-
@@ -123,7 +124,7 @@ dev dependencies and are excluded from the published package.
 | Path | Purpose |
 |---|---|
 | `index.js` | Host half: provider directory, script runner, blueprint persistence, five `/api/balance-card/*` routes |
-| `client.js` | Browser half: `sidebar.footer.action` card and the `plugins.row.config` blueprint page |
+| `client.js` | Browser half: `sidebar.footer.action` card and the `plugins.bundle.config` blueprint |
 | `cordis.patch.yml` | Inserts the `balance-card` row |
 | `locale/en.json`, `locale/zh.json` | Display metadata (`meta.title`, `meta.description`, `meta.detail`) |
 | `docs/` | Detail image referenced by `meta.detail` |

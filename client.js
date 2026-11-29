@@ -6,10 +6,10 @@
  *
  * - `sidebar.footer.action` — the small card under the session list, beside the
  *   account row, one row per provider the user dropped into the display area.
- * - `plugins.row.config` — the blueprint page, opened from this plugin's own row
- *   in the Plugins page: every configured provider as a list item with its own
- *   edit button, a code editor for that provider's query script, and the display
- *   area only verified providers may enter by dragging.
+ * - `plugins.bundle.config` — the blueprint, rendered on this bundle's own page in
+ *   the Plugins page: every configured provider as a list item with its own edit
+ *   button, a code editor for that provider's query script, and the display area
+ *   only verified providers may enter by dragging.
  *
  * Nothing here imports a Harness Client package: the card and the page are plain
  * React over the theme's alias tokens, and every Host call is one authenticated
@@ -25,8 +25,6 @@ window.__ModuleLoader__.load({
     const NS = 'balanceCard'
     /** This package's name, as the bundle patch and the client manifest declare it. */
     const PACKAGE_NAME = '@local/dsh-balance-card'
-    /** Row id the bundle patch inserts; the Plugins page keys its configuration by it. */
-    const ENTRY_ID = 'balance-card'
     /** Route base the Host half registers on the shared authenticated channel. */
     const ROUTE_BASE = 'api/balance-card'
     /** How long a state read stays fresh before a surface reads again. */
@@ -46,7 +44,6 @@ window.__ModuleLoader__.load({
 
     /** English copy. */
     const en = {
-      summary: 'Provider balances, one query script per provider',
       durable: 'The blueprint is stored on this machine.',
       notDurable: 'No JSON storage backend is loaded, so this blueprint lives in memory for this process only.',
       providers: 'Providers',
@@ -108,6 +105,7 @@ window.__ModuleLoader__.load({
       resultFail: 'Failed in {ms} ms',
       noBaseURL: 'This provider has no base URL; scripts must use absolute URLs.',
       stateError: 'The balance service did not answer.',
+      serviceIdle: 'This bundle’s component is not running, so there is nothing to read yet. Turn it on below, then reload.',
       retry: 'Retry',
       removeHint: 'Remove from the display area',
       moveUp: 'Move up',
@@ -116,7 +114,6 @@ window.__ModuleLoader__.load({
 
     /** Simplified Chinese copy. */
     const zh = {
-      summary: '提供方余额，每个提供方一段查询脚本',
       durable: '蓝图保存在本机。',
       notDurable: '未加载 JSON 存储后端，本次蓝图只保存在内存中，重启后丢失。',
       providers: '提供方',
@@ -178,6 +175,7 @@ window.__ModuleLoader__.load({
       resultFail: '{ms} 毫秒后失败',
       noBaseURL: '该提供方没有 baseURL，脚本里必须写绝对地址。',
       stateError: '余额服务没有响应。',
+      serviceIdle: '本插件的组件当前未运行，暂无可读取的数据。请先在下方开启该组件，再点「重新读取」。',
       retry: '重试',
       removeHint: '从显示区移除',
       moveUp: '上移',
@@ -290,7 +288,11 @@ window.__ModuleLoader__.load({
       const response = await fetch(url, init)
       const payload = await response.json().catch(() => null)
       if (!response.ok || payload === null) {
-        throw new Error(payload?.error ?? `HTTP ${response.status}`)
+        const failure = new Error(payload?.error ?? `HTTP ${response.status}`)
+        // The status distinguishes "this bundle is switched off" (no route) from
+        // an actual failure of a mounted service.
+        failure.status = response.status
+        throw failure
       }
       return payload
     }
@@ -300,7 +302,7 @@ window.__ModuleLoader__.load({
      * subscriber and reported through `useSyncExternalStore`.
      */
     const store = {
-      snapshot: { status: 'idle', data: null, error: null },
+      snapshot: { status: 'idle', data: null, error: null, errorCode: null },
       listeners: new Set(),
       inflight: null,
       readAt: 0,
@@ -324,7 +326,7 @@ window.__ModuleLoader__.load({
       /** @param {object} state - a freshly accepted blueprint. */
       accept(state) {
         store.readAt = Date.now()
-        store.publish({ status: 'ready', data: state, error: null })
+        store.publish({ status: 'ready', data: state, error: null, errorCode: null })
       },
       /**
        * Read the blueprint, at most one request at a time.
@@ -340,7 +342,12 @@ window.__ModuleLoader__.load({
           store.accept(state)
           return store.snapshot
         }, (error) => {
-          store.publish({ ...store.snapshot, status: 'error', error: error instanceof Error ? error.message : String(error) })
+          store.publish({
+            ...store.snapshot,
+            status: 'error',
+            error: error instanceof Error ? error.message : String(error),
+            errorCode: error instanceof Error && typeof error.status === 'number' ? error.status : null,
+          })
           return store.snapshot
         }).finally(() => { store.inflight = null })
         return store.inflight
@@ -905,11 +912,16 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'bc-page' }, h('p', { className: 'bc-note' }, '…'))
       }
       if (snapshot.status === 'error' && data === null) {
+        // This section renders only while the bundle is on, but the row's Host
+        // half can be off on its own: the routes then answer 404. Name that
+        // remedy instead of showing a bare error.
+        const idle = snapshot.errorCode === 404
         return h('div', { className: 'bc-page' },
-          h('p', { className: 'bc-note', 'data-tone': 'error' }, `${t('stateError')} ${snapshot.error ?? ''}`),
+          h('p', { className: 'bc-note', 'data-tone': idle ? 'warn' : 'error' },
+            idle ? t('serviceIdle') : `${t('stateError')} ${snapshot.error ?? ''}`),
           h('button', {
             type: 'button', className: 'bc-btn', onClick: () => { void store.load({ maxAge: 0 }) },
-          }, t('retry')))
+          }, idle ? t('reload') : t('retry')))
       }
 
       const editingProvider = editing === null ? undefined : providers.find(candidate => candidate.id === editing)
@@ -1085,19 +1097,15 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The configuration entry this plugin's own row asks for.
-     *
-     * The page is headed by the host with this bundle's display title and
-     * description, so the blueprint starts at its own controls. `summary` is the
-     * view a row's detail page chooses only when a package declares no
-     * description; this bundle declares one, so the branch exists to answer the
-     * contract rather than to carry state.
-     * @param {{view: 'summary' | 'page', t: Function}} props - requested view and dictionary reader.
-     * @returns {unknown} the summary line or the configuration page.
+     * The bundle's configuration, rendered by the Plugins page on this bundle's
+     * own page between its description and its rows. This bundle has a single
+     * purpose and a single row, so the configuration sits at the bundle level
+     * instead of behind each row's configure control.
+     * @param {{t: Function}} props - dictionary reader; the page is headed by the host.
+     * @returns {unknown} the blueprint.
      */
-    function PluginConfigEntry(props) {
+    function BundleConfig(props) {
       const { t } = props
-      if (props.view === 'summary') return t('summary')
       return h(BlueprintPage, { t })
     }
 
@@ -1122,14 +1130,14 @@ window.__ModuleLoader__.load({
         order: 10,
         locale: NS,
       }, SidebarCards)), 'balance-card: sidebar')
-      // The configuration lives on this plugin's own row in the Plugins page,
-      // not in the Settings navigation: the row gains a configure control that
-      // opens the blueprint page under the bundle's display title.
-      ctx.effect(() => ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
-        name: 'plugins.row.config',
-        key: `${PACKAGE_NAME}#${ENTRY_ID}`,
+      // The blueprint is this bundle's configuration, not one row's: it renders
+      // on the bundle's page in the Plugins page, so nothing is nested behind a
+      // per-row configure control and nothing is added to the Settings navigation.
+      ctx.effect(() => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+        name: 'plugins.bundle.config',
+        key: PACKAGE_NAME,
         locale: NS,
-      }, PluginConfigEntry)), 'balance-card: plugin row configuration')
+      }, BundleConfig)), 'balance-card: bundle configuration')
     }
 
     return { NS, apply, inject: ['slots', 'locale'] }
