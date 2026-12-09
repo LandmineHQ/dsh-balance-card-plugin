@@ -11,7 +11,7 @@ Open **Plugins → Add plugin** and give it the repository address, pinned to a
 tag:
 
 ```
-github:LandmineHQ/dsh-balance-card-plugin#v1.2.0
+github:LandmineHQ/dsh-balance-card-plugin#v1.3.0
 ```
 
 The plugin manager records the dependency *and* adds the bundle to
@@ -28,8 +28,7 @@ browser half uses the React instance the Web bundle already provides.
   provider in the display area; each row puts its name at the left, amount and a
   refresh button at the right. A collapsed sidebar hides the rows. Each button
   immediately queries only that provider and announces success with the updated
-  amount, or explains failure. Cards also query on mount when no result is stored,
-  then on the configured interval.
+  amount, or explains failure.
 - **Bundle configuration** — `plugins.bundle.config`, keyed by the package name.
   The blueprint renders directly on this bundle's page in the **Plugins** page,
   between its description and its single row, so nothing hides behind a per-row
@@ -39,6 +38,18 @@ browser half uses the React instance the Web bundle already provides.
   with the same row's **Add** button. Display-area previews also have a
   right-side per-provider refresh button.
 
+Each card is timed on its own: it holds a next-refresh moment, set to the moment
+its own last run settled plus the configured interval (15 minutes by default), so
+a manual refresh of one row pushes back only that row and the others keep
+counting down to their own times. Runs leave a single queue one at a time — the
+query in flight publishes its own amount before the next card starts — so a cold
+start fills the column card by card instead of leaving every row blank until one
+batch settles, and no two providers are ever queried at the same moment. A card
+waiting for its turn says so instead of claiming it is being queried, a card that
+never answers is left with the number it had while the queue moves on, and the
+Host enforces the same rule behind the queue, so a second window or a
+verification cannot put two scripts in flight together either.
+
 This bundle registers the bundle's configuration only, not `plugins.row.config`:
 one purpose, one row, one configuration surface. The page carries a single
 feature image as its detail document; functionality and usage stay in
@@ -46,7 +57,8 @@ feature image as its detail document; functionality and usage stay in
 
 Every action has a non-drag equivalent, so HTML5 drag-and-drop is never the only
 route: **Add** for entry, `↑`/`↓` for order, `×` for removal, each row's right-
-side refresh button for one balance, and **Refresh all** for the column.
+side refresh button for one balance, and **Refresh all** for the column, which
+walks the queue one card after another and reports how many are done.
 
 ## The script contract
 
@@ -101,9 +113,9 @@ implying it was saved. Opening the unit retries for a few seconds, because this
 plugin can activate before the storage backend registers.
 
 One run is capped at 20 seconds and one response body at 512 KiB; the refresh
-interval is 1–1440 minutes. A script is trusted local code: it runs with the
-Host's own privileges and its requests leave this machine, so only paste scripts
-you understand.
+interval is 1–1440 minutes, and a blueprint that has not been edited starts at
+15. A script is trusted local code: it runs with the Host's own privileges and
+its requests leave this machine, so only paste scripts you understand.
 
 ## Routes
 

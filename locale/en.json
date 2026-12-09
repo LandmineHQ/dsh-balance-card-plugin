@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Balance cards",
-    "description": "Show each configured provider's balance above the account row in the left column, from a query script you write per provider in this bundle's configuration. Verify a script, add the provider to the display area, and its card refreshes on the interval you set. Scripts run in the Host with that provider's credential, so a script is trusted code and its requests leave this machine; turning the plugin off hides the card and this configuration, while stored scripts stay on this machine.",
+    "description": "Show each configured provider's balance above the account row in the left column, from a query script you write per provider in this bundle's configuration. Verify a script and add the provider to the display area: every card keeps its own 15-minute default refresh clock, and the cards are queried one at a time, each amount appearing as soon as its own query returns. Scripts run in the Host with that provider's credential, so a script is trusted code and its requests leave this machine; turning the plugin off hides the card and this configuration, while stored scripts stay on this machine.",
     "detail": "docs/DETAIL.md"
   }
 }

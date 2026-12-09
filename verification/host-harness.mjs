@@ -7,11 +7,25 @@
 import { createServer } from 'node:http'
 import { apply } from '../index.js'
 
+/** How many `/slow` runs overlapped; the Host must never let that pass 1. */
+let overlap = 0
+let peakOverlap = 0
+
 const echo = createServer((req, res) => {
   let body = ''
   req.on('data', (chunk) => { body += chunk })
   req.on('end', () => {
     if (req.url === '/hang') return
+    if (req.url === '/slow') {
+      overlap += 1
+      peakOverlap = Math.max(peakOverlap, overlap)
+      setTimeout(() => {
+        overlap -= 1
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ path: req.url, wallet: { total_balance: '7.50', currency: 'USD' } }))
+      }, 60)
+      return
+    }
     if (req.url === '/missing') {
       res.writeHead(404, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: 'nope' }))
@@ -56,14 +70,26 @@ const services = {
   llm: {
     listConfigurableProviders: () => [
       { provider: 'bohrium-club-auto', displayName: 'Bohrium 波尔·科学空间', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'bohrium-club-auto'] },
+      { provider: 'second-wallet', displayName: 'Second wallet', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'second-wallet'] },
       { provider: 'unused-catalog-route', displayName: 'Catalog route', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'unused-catalog-route'] },
       { provider: 'no-settings-route', displayName: 'No settings', settingsNs: 'other-row', settingsPath: [] },
     ],
-    listProviders: () => [{ id: 'bohrium-club-auto', name: 'Bohrium 波尔·科学空间' }],
+    listProviders: () => [
+      { id: 'bohrium-club-auto', name: 'Bohrium 波尔·科学空间' },
+      { id: 'second-wallet', name: 'Second wallet' },
+    ],
   },
   settings: {
     describe: () => [
-      { ns: 'llm-pi-ai', value: { providers: { 'bohrium-club-auto': { baseURL: origin, apiKeyEnv: 'BC_TEST_KEY', headers: { 'x-suite': 'balance' } } } } },
+      {
+        ns: 'llm-pi-ai',
+        value: {
+          providers: {
+            'bohrium-club-auto': { baseURL: origin, apiKeyEnv: 'BC_TEST_KEY', headers: { 'x-suite': 'balance' } },
+            'second-wallet': { baseURL: origin, apiKeyEnv: 'BC_TEST_KEY' },
+          },
+        },
+      },
       { ns: 'other-row', value: {} },
     ],
   },
@@ -112,7 +138,8 @@ console.log('routes:', [...routes.keys()].join(', '))
 let state = await call('state')
 check('durable despite a late backend', state.body.durable === true, state.body.durable)
 check('state 200', state.status === 200, state)
-check('only configured providers listed', state.body.providers.map((p) => p.id).sort().join(',') === 'bohrium-club-auto', state.body.providers)
+check('only configured providers listed', state.body.providers.map((p) => p.id).sort().join(',') === 'bohrium-club-auto,second-wallet', state.body.providers)
+check('a fresh blueprint refreshes every 15 minutes', state.body.refreshMinutes === 15, state.body.refreshMinutes)
 const provider = state.body.providers.find((p) => p.id === 'bohrium-club-auto')
 check('baseURL projected', provider.baseURL === origin, provider)
 check('credential resolved without leaking secret', provider.credential.configured === true && provider.credential.source === 'env', provider.credential)
@@ -176,6 +203,22 @@ check('editing keeps the verification history', edited.body.state.providers[0].v
 
 let minutes = await call('layout', { refreshMinutes: 5000 })
 check('refresh interval clamped', minutes.body.state.refreshMinutes === 1440, minutes.body.state.refreshMinutes)
+
+// Two cards named in one refresh call: the Host walks them instead of racing
+// them, so the browser can time each card on its own clock.
+const SLOW_SCRIPT = "async (request, done) => {\n  const res = await request({ url: '/slow' })\n  done({ amount: res.json.wallet.total_balance, currency: res.json.wallet.currency })\n}"
+for (const id of ['bohrium-club-auto', 'second-wallet']) {
+  await call('script', { providerId: id, source: SLOW_SCRIPT, vars: {}, currency: 'USD' })
+  await call('verify', { providerId: id, source: SLOW_SCRIPT, vars: {}, currency: 'USD' })
+}
+peakOverlap = 0
+const serial = await call('refresh', { providerIds: ['bohrium-club-auto', 'second-wallet'] })
+check(
+  'one refresh call answers every card it names',
+  serial.body.results['bohrium-club-auto']?.ok === true && serial.body.results['second-wallet']?.ok === true,
+  serial.body.results,
+)
+check('two cards are never queried at the same moment', peakOverlap === 1, peakOverlap)
 
 check('persisted to unit', typeof stored.tables.docs.state === 'object', stored.tables.docs.state)
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`)

@@ -78,6 +78,11 @@ const clone = (value) => JSON.parse(JSON.stringify(value))
 const calls = []
 let refreshFails = false
 let stateMissing = false
+/** When set, a refresh reply waits for the harness, so a queue step is observable. */
+let holdRefresh = false
+let releaseRefresh = null
+/** A provider whose refresh fails at the transport layer, as a dead route would. */
+let throwFor = null
 globalThis.fetch = async (url, init) => {
   const name = String(url).split('/api/balance-card/')[1]
   const body = init?.body === undefined ? undefined : JSON.parse(init.body)
@@ -118,6 +123,7 @@ globalThis.fetch = async (url, init) => {
   }
   if (name === 'refresh') {
     const ids = Array.isArray(body?.providerIds) ? body.providerIds : model.cards
+    if (throwFor !== null && ids.includes(throwFor)) throw new TypeError('Failed to fetch')
     const results = {}
     for (const id of ids) {
       const provider = model.providers.find((item) => item.id === id)
@@ -128,6 +134,8 @@ globalThis.fetch = async (url, init) => {
       results[id] = result
       provider.result = result
     }
+    // A held reply lets the harness look at the column between two queue steps.
+    if (holdRefresh) await new Promise((resolve) => { releaseRefresh = resolve })
     return Response.json({ ok: true, results, state: clone(model) })
   }
   return new Response('not found', { status: 404 })
@@ -280,6 +288,135 @@ check('unsaved failure leaves the stored refresh result alone', JSON.stringify(m
 await click(button('保存'))
 await settle()
 check('saving an unverified script says it needs a re-verify', text().includes('重新验证后才能回到显示区'), text().slice(-400))
+
+// Each card counts down to its own moment: one whose stored balance is older
+// than the interval is queried, and the fresh card beside it is left alone.
+const amountOf = (name) => {
+  const card = [...document.querySelectorAll('.bc-card')]
+    .find((element) => element.querySelector('.bc-name')?.textContent === name)
+  return card?.querySelector('.bc-amount')?.textContent ?? null
+}
+const refreshCallsSince = (mark) => calls.slice(mark).filter(([name]) => name === 'refresh')
+
+model.cards = ['bohrium-club-auto', 'deepseek']
+delete model.refreshMinutes
+for (const provider of model.providers) provider.verified = true
+model.providers[0].result = { ok: true, amount: 9, display: '9', currency: 'USD', at: Date.now() - 20 * 60_000, ms: 10 }
+model.providers[1].result = { ok: true, amount: 5, display: '5', currency: 'USD', at: Date.now(), ms: 10 }
+holdRefresh = true
+moduleExports = lastFactory(requireShim)
+await act(async () => { moduleExports.apply(ctx) })
+const staleMark = calls.length
+await act(async () => { root.render(React.createElement(sidebar(), { wide: true, t: translate })) })
+await settle()
+check(
+  'only the card past its own deadline is queried',
+  refreshCallsSince(staleMark).length === 1 && JSON.stringify(refreshCallsSince(staleMark)[0][1]?.providerIds) === '["bohrium-club-auto"]',
+  refreshCallsSince(staleMark),
+)
+check('both cards show what they already stored', amountOf('Bohrium 波尔·科学空间') === '$9.00' && amountOf('DeepSeek') === '$5.00', [amountOf('Bohrium 波尔·科学空间'), amountOf('DeepSeek')])
+releaseRefresh?.()
+releaseRefresh = null
+await settle()
+check('the stale card adopts its new amount', amountOf('Bohrium 波尔·科学空间')?.includes('130.25') === true, amountOf('Bohrium 波尔·科学空间'))
+check('the fresh card keeps its own amount and its own clock', amountOf('DeepSeek') === '$5.00', amountOf('DeepSeek'))
+check('refreshing one card does not re-query the other', refreshCallsSince(staleMark).length === 1, refreshCallsSince(staleMark))
+holdRefresh = false
+
+// A clock that is still running, not just a deadline already in the past: one
+// card is seconds away from its own moment while the other has minutes left.
+model.cards = ['bohrium-club-auto', 'deepseek']
+model.providers[0].result = { ok: true, amount: 9, display: '9', currency: 'USD', at: Date.now() - 15 * 60_000 + 1200, ms: 10 }
+model.providers[1].result = { ok: true, amount: 5, display: '5', currency: 'USD', at: Date.now(), ms: 10 }
+moduleExports = lastFactory(requireShim)
+await act(async () => { moduleExports.apply(ctx) })
+const clockMark = calls.length
+await act(async () => { root.render(React.createElement(sidebar(), { wide: true, t: translate })) })
+await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
+check('a card still inside its interval is not queried yet', refreshCallsSince(clockMark).length === 0, refreshCallsSince(clockMark))
+await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1800)) })
+check(
+  'the card whose own deadline arrived is queried on its own clock',
+  refreshCallsSince(clockMark).length === 1 && JSON.stringify(refreshCallsSince(clockMark)[0][1]?.providerIds) === '["bohrium-club-auto"]',
+  refreshCallsSince(clockMark),
+)
+check('the card with minutes left is still untouched', amountOf('DeepSeek') === '$5.00', amountOf('DeepSeek'))
+
+// A cold start: no stored amount, so every card is due at once. The queue runs
+// them one at a time, and each amount is on screen before the next query goes
+// out — the column fills card by card instead of waiting for one batch.
+model.cards = ['bohrium-club-auto', 'deepseek']
+for (const provider of model.providers) {
+  provider.result = null
+  provider.verified = true
+}
+holdRefresh = true
+moduleExports = lastFactory(requireShim)
+await act(async () => { moduleExports.apply(ctx) })
+const coldStartMark = calls.length
+await act(async () => { root.render(React.createElement(sidebar(), { wide: true, t: translate })) })
+await settle()
+check(
+  'a cold start queries the first card before the second',
+  refreshCallsSince(coldStartMark).length === 1 && JSON.stringify(refreshCallsSince(coldStartMark)[0][1]?.providerIds) === '["bohrium-club-auto"]',
+  refreshCallsSince(coldStartMark),
+)
+check(
+  'the waiting card says it is queued, not that it is being queried',
+  [...document.querySelectorAll('.bc-card .bc-refresh-btn')].filter((element) => element.getAttribute('data-queued') === 'true').length === 1,
+  [...document.querySelectorAll('.bc-card .bc-refresh-btn')].map((element) => element.getAttribute('data-queued')),
+)
+check(
+  'no card shows a number before its own query returned',
+  amountOf('Bohrium 波尔·科学空间') === '—' && amountOf('DeepSeek') === '—',
+  [amountOf('Bohrium 波尔·科学空间'), amountOf('DeepSeek')],
+)
+releaseRefresh?.()
+releaseRefresh = null
+await settle()
+check('the answered card shows its amount immediately', amountOf('Bohrium 波尔·科学空间')?.includes('130.25') === true, amountOf('Bohrium 波尔·科学空间'))
+check('the other card is still empty while its query waits', amountOf('DeepSeek') === '—', amountOf('DeepSeek'))
+check(
+  'the second card is queried only after the first settled',
+  refreshCallsSince(coldStartMark).length === 2 && JSON.stringify(refreshCallsSince(coldStartMark)[1][1]?.providerIds) === '["deepseek"]',
+  refreshCallsSince(coldStartMark),
+)
+releaseRefresh?.()
+releaseRefresh = null
+await settle()
+check(
+  'the column ends up complete, one card after another',
+  amountOf('Bohrium 波尔·科学空间')?.includes('130.25') === true && amountOf('DeepSeek')?.includes('130.25') === true,
+  [amountOf('Bohrium 波尔·科学空间'), amountOf('DeepSeek')],
+)
+holdRefresh = false
+
+// One card failing to reach the Host must not strand the cards behind it: the
+// queue moves on, and the card that never answered keeps the number it had.
+model.cards = ['bohrium-club-auto', 'deepseek']
+for (const provider of model.providers) provider.result = null
+throwFor = 'bohrium-club-auto'
+moduleExports = lastFactory(requireShim)
+await act(async () => { moduleExports.apply(ctx) })
+const failureMark = calls.length
+await act(async () => { root.render(React.createElement(sidebar(), { wide: true, t: translate })) })
+await settle()
+await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)) })
+check(
+  'a failed card is followed by the next card in the queue',
+  refreshCallsSince(failureMark).length === 2 && JSON.stringify(refreshCallsSince(failureMark).map(([, call]) => call?.providerIds)) === '[["bohrium-club-auto"],["deepseek"]]',
+  refreshCallsSince(failureMark),
+)
+check('the card that answered shows its amount', amountOf('DeepSeek')?.includes('130.25') === true, amountOf('DeepSeek'))
+check('the card that never answered keeps what it had', amountOf('Bohrium 波尔·科学空间') === '—', amountOf('Bohrium 波尔·科学空间'))
+throwFor = null
+
+// The Host always states an interval; the browser still carries the default, so a
+// blueprint written before the interval existed reads as fifteen minutes.
+await act(async () => { root.render(React.createElement(page(), { view: 'page', t: translate })) })
+await settle()
+const intervalInput = document.querySelector('.bc-toolbar input[type="number"]')
+check('an unstated interval reads as fifteen minutes', intervalInput?.value === '15', intervalInput?.value)
 
 // The section renders while the bundle is on, but the row's Host half can be off
 // on its own; the 404 then has to name that remedy. A second factory run gives

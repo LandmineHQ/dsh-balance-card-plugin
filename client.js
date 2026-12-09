@@ -29,6 +29,12 @@ window.__ModuleLoader__.load({
     const ROUTE_BASE = 'api/balance-card'
     /** How long a state read stays fresh before a surface reads again. */
     const STATE_MAX_AGE_MS = 5_000
+    /** Minutes between two refreshes of one card when the blueprint names no interval. */
+    const DEFAULT_REFRESH_MINUTES = 15
+    /** Shortest wait the scheduler arms, so a deadline already in the past cannot spin. */
+    const MIN_WAIT_MS = 250
+    /** How long one card waits for its answer before the queue moves on, in milliseconds. */
+    const REFRESH_WAIT_MS = 45_000
     /** Credential source layer → dictionary key, for the chip's tooltip. */
     const CREDENTIAL_KEYS = {
       env: 'credentialEnv',
@@ -86,10 +92,11 @@ window.__ModuleLoader__.load({
       credentialFile: 'Stored credential',
       credentialSettings: 'Provider settings',
       refreshAll: 'Refresh all',
-      refreshing: 'Refreshing…',
       reload: 'Reload',
       refreshOne: 'Refresh {provider} balance',
       refreshingOne: 'Refreshing {provider} balance',
+      queuedOne: '{provider} balance is waiting for its turn',
+      refreshProgress: 'Refreshing {done}/{total}…',
       refreshSuccess: 'Balance refreshed: {provider} · {amount}',
       refreshAllSuccess: 'All balances refreshed successfully.',
       refreshFailedFor: 'Could not refresh {provider}: {error}',
@@ -156,10 +163,11 @@ window.__ModuleLoader__.load({
       credentialFile: '已存凭据',
       credentialSettings: '提供方设置',
       refreshAll: '全部刷新',
-      refreshing: '刷新中…',
       reload: '重新读取',
       refreshOne: '刷新{provider}余额',
       refreshingOne: '正在刷新{provider}余额',
+      queuedOne: '{provider}余额正在排队等待刷新',
+      refreshProgress: '刷新中 {done}/{total}…',
       refreshSuccess: '余额刷新成功：{provider} · {amount}',
       refreshAllSuccess: '全部余额刷新成功。',
       refreshFailedFor: '刷新{provider}失败：{error}',
@@ -209,6 +217,8 @@ window.__ModuleLoader__.load({
 .bc-refresh-btn:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
 .bc-refresh-btn:disabled { opacity: 0.5; cursor: default; }
 .bc-refresh-btn[data-busy='true'] { color: var(--dsw-alias-brand-primary); }
+/* Waiting for its turn is not the same as being queried right now. */
+.bc-refresh-btn[data-queued='true'] { color: var(--dsw-alias-label-secondary); opacity: 0.65; }
 .bc-refresh-btn:focus-visible, .bc-icon-btn:focus-visible, .bc-btn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 .bc-toast { position: absolute; z-index: 2; inset-inline: 6px; bottom: calc(100% + 4px); display: flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 100%; padding: 5px 8px; border: 1px solid var(--dsw-alias-state-success-primary); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-state-success-primary); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; pointer-events: none; }
 .bc-page-card-actions .bc-icon-btn { width: 24px; height: 24px; }
@@ -278,13 +288,14 @@ window.__ModuleLoader__.load({
      * surfaces as the thrown message.
      * @param {string} name - endpoint below the route base.
      * @param {object} [body] - JSON body; omitted sends GET.
+     * @param {AbortSignal} [signal] - cancels the call when it outlives its bound.
      * @returns {Promise<object>} the decoded reply.
      */
-    async function call(name, body) {
+    async function call(name, body, signal) {
       const url = new URL(`${ROUTE_BASE}/${name}`, document.baseURI)
       const init = body === undefined
-        ? { method: 'GET', headers: { accept: 'application/json' } }
-        : { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(body) }
+        ? { method: 'GET', headers: { accept: 'application/json' }, signal }
+        : { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(body), signal }
       const response = await fetch(url, init)
       const payload = await response.json().catch(() => null)
       if (!response.ok || payload === null) {
@@ -353,14 +364,219 @@ window.__ModuleLoader__.load({
         return store.inflight
       },
       /**
-       * Re-run saved scripts and adopt the answered blueprint.
-       * @param {string[]} [providerIds] - the providers to query; omitted queries every card.
-       * @returns {Promise<object>} per-provider results.
+       * Re-run one card's saved script and adopt the answered blueprint. One
+       * call carries one provider: the column is never queried as a batch, so a
+       * slow endpoint cannot hold back the amounts that already arrived.
+       *
+       * The wait is bounded well above the Host's own 20 s run cap: a Host that
+       * never answers would otherwise hold the queue forever, and one unanswered
+       * card must not stop the cards behind it.
+       * @param {string} id - the provider to query.
+       * @returns {Promise<object>} that provider's result.
        */
-      async refresh(providerIds) {
-        const payload = await call('refresh', providerIds === undefined ? {} : { providerIds })
-        if (payload.state !== undefined) store.accept(payload.state)
-        return payload.results ?? {}
+      async refresh(id) {
+        const bounded = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        const signal = bounded ? AbortSignal.timeout(REFRESH_WAIT_MS) : undefined
+        try {
+          const payload = await call('refresh', { providerIds: [id] }, signal)
+          if (payload.state !== undefined) store.accept(payload.state)
+          return payload.results?.[id] ?? { ok: false, error: 'no result', at: Date.now(), ms: 0 }
+        } catch (error) {
+          if (error?.name !== 'TimeoutError' && error?.name !== 'AbortError') throw error
+          return {
+            ok: false,
+            error: `余额服务 ${Math.round(REFRESH_WAIT_MS / 1000)} 秒内没有响应`,
+            at: Date.now(),
+            ms: 0,
+          }
+        }
+      },
+    }
+
+    /**
+     * The number of minutes between two refreshes of one card.
+     * @param {object | null} data - the accepted blueprint.
+     * @returns {number} milliseconds.
+     */
+    function intervalMs(data) {
+      const minutes = Number(data?.refreshMinutes)
+      const usable = Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULT_REFRESH_MINUTES
+      return Math.max(1, usable) * 60_000
+    }
+
+    /**
+     * The refresh queue: one clock per card, one query at a time.
+     *
+     * A card is an independent endpoint, so it carries its own next-refresh
+     * moment instead of sharing one moment with the whole column. Two rules
+     * follow from that:
+     *
+     * - Runs leave the queue one at a time. The query in flight publishes its own
+     *   amount before the next card starts, so a cold start fills the column card
+     *   by card instead of leaving every row blank until one batch settles.
+     * - A run — by hand or on the card's own clock — pushes back only the card it
+     *   refreshed. Every other card keeps counting down to its own deadline, so
+     *   refreshing one row never resets the schedule of the rest.
+     */
+    const refresher = {
+      /** When each provider last finished a run, in this page's clock. */
+      settledAt: new Map(),
+      /** Providers waiting for their turn, in request order. */
+      queue: [],
+      /** The provider whose query is running, or null. */
+      running: null,
+      /** provider id → the run's promise, so a second request joins the first. */
+      inflight: new Map(),
+      /** The serial tail: every run chains onto it. */
+      tail: Promise.resolve(),
+      /** The armed wake-up, so one clock is pending at a time. */
+      wake: null,
+      /** Whether the schedule is running; `apply` owns this. */
+      live: false,
+      /** Listeners re-rendered whenever the queue moves. */
+      listeners: new Set(),
+      /** Counter that makes every publish a distinct snapshot. */
+      revision: 0,
+      /** The snapshot `useSyncExternalStore` compares by identity. */
+      key: '',
+
+      /**
+       * @param {() => void} listener - called after every queue change.
+       * @returns {() => void} the unsubscribe.
+       */
+      subscribe(listener) {
+        refresher.listeners.add(listener)
+        return () => { refresher.listeners.delete(listener) }
+      },
+
+      /** @returns {string} the current queue snapshot. */
+      snapshot() {
+        return refresher.key
+      },
+
+      /** Publish a new snapshot after the queue moved. */
+      publish() {
+        refresher.revision += 1
+        refresher.key = `${refresher.revision}|${refresher.running ?? ''}|${refresher.queue.join(',')}`
+        for (const listener of [...refresher.listeners]) listener()
+      },
+
+      /**
+       * Where one card stands in the queue.
+       * @param {string} id - a provider.
+       * @returns {'running' | 'queued' | null} its place, or null when it is idle.
+       */
+      stateOf(id) {
+        if (refresher.running === id) return 'running'
+        return refresher.queue.includes(id) ? 'queued' : null
+      },
+
+      /**
+       * @param {string} id - a provider.
+       * @returns {boolean} whether that card is waiting or running.
+       */
+      busy(id) {
+        return refresher.stateOf(id) !== null
+      },
+
+      /**
+       * The moment one card may query again.
+       *
+       * A card this page never ran starts from the result the Host stored, so a
+       * reload neither re-queries a balance that is still inside its interval nor
+       * restarts a fresh one from zero.
+       * @param {string} id - a provider.
+       * @param {object | null} data - the accepted blueprint.
+       * @returns {number} epoch milliseconds; 0 when the card never ran.
+       */
+      deadlineOf(id, data) {
+        const provider = data === null ? undefined : data.providers.find(candidate => candidate.id === id)
+        const stored = Number(provider?.result?.at)
+        const at = Math.max(refresher.settledAt.get(id) ?? 0, Number.isFinite(stored) && stored > 0 ? stored : 0)
+        return at === 0 ? 0 : at + intervalMs(data)
+      },
+
+      /**
+       * Query one card after the card ahead of it settled.
+       * @param {string} id - the provider to query.
+       * @returns {Promise<object>} that provider's result; a transport failure is
+       *   reported as a failed result instead of thrown at the caller.
+       */
+      request(id) {
+        const joined = refresher.inflight.get(id)
+        if (joined !== undefined) return joined
+        refresher.queue.push(id)
+        refresher.publish()
+        const task = refresher.tail.then(async () => {
+          refresher.queue = refresher.queue.filter(candidate => candidate !== id)
+          refresher.running = id
+          refresher.publish()
+          try {
+            return await store.refresh(id)
+          } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error), at: Date.now(), ms: 0 }
+          } finally {
+            // The deadline this run earned belongs to this card alone.
+            refresher.settledAt.set(id, Date.now())
+            refresher.running = null
+            refresher.inflight.delete(id)
+            refresher.publish()
+            refresher.pump()
+          }
+        })
+        refresher.inflight.set(id, task)
+        refresher.tail = task.then(() => {}, () => {})
+        return task
+      },
+
+      /**
+       * Queue every card whose own deadline passed, then sleep until the earliest
+       * remaining deadline. Called after every run and after every blueprint
+       * change, so the column follows cards being added, removed, or re-timed.
+       */
+      pump() {
+        if (refresher.wake !== null) {
+          clearTimeout(refresher.wake)
+          refresher.wake = null
+        }
+        if (!refresher.live) return
+        const data = store.get().data
+        if (data === null || data.cards.length === 0) return
+        const now = Date.now()
+        let earliest = Infinity
+        for (const id of data.cards) {
+          if (refresher.busy(id)) continue
+          const at = refresher.deadlineOf(id, data)
+          if (at > now) {
+            earliest = Math.min(earliest, at)
+            continue
+          }
+          void refresher.request(id)
+        }
+        if (!Number.isFinite(earliest)) return
+        refresher.wake = setTimeout(() => {
+          refresher.wake = null
+          refresher.pump()
+        }, Math.max(MIN_WAIT_MS, earliest - now))
+      },
+
+      /**
+       * Start the clocks and follow the blueprint from then on.
+       * @returns {() => void} the teardown that stops arming new runs.
+       */
+      start() {
+        if (refresher.live) return () => {}
+        refresher.live = true
+        const unsubscribe = store.subscribe(() => { refresher.pump() })
+        refresher.pump()
+        return () => {
+          refresher.live = false
+          unsubscribe()
+          if (refresher.wake !== null) {
+            clearTimeout(refresher.wake)
+            refresher.wake = null
+          }
+        }
       },
     }
 
@@ -446,12 +662,12 @@ window.__ModuleLoader__.load({
     /**
      * One balance row in the sidebar. The refresh action stays at the far right
      * regardless of the number of selected providers.
-     * @param {{provider: object | undefined, id: string, busy: boolean, onRefresh: Function, t: Function}} props
-     *   - provider data, the per-card busy state, and its refresh action.
+     * @param {{provider: object | undefined, id: string, state: string | null, onRefresh: Function, t: Function}} props
+     *   - provider data, where the card stands in the refresh queue, and its refresh action.
      * @returns {unknown} the balance row.
      */
     function CardTile(props) {
-      const { provider, id, busy, onRefresh, t } = props
+      const { provider, id, state, onRefresh, t } = props
       const name = provider === undefined ? id : provider.displayName
       const result = provider?.result ?? null
       const amount = formatAmount(result)
@@ -462,6 +678,10 @@ window.__ModuleLoader__.load({
           ? t('never')
           : relativeTime(result.at, t)
       const error = failed
+      const busy = state !== null
+      const busyLabel = state === 'queued'
+        ? t('queuedOne', { provider: name })
+        : t('refreshingOne', { provider: name })
       return h('div', { className: 'bc-card', 'data-tone': error ? 'error' : 'idle' },
         h('div', { className: 'bc-card-left' },
           h('span', { className: 'bc-name', title: name }, name),
@@ -475,8 +695,9 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'bc-refresh-btn',
             'data-busy': busy ? 'true' : 'false',
-            title: busy ? t('refreshingOne', { provider: name }) : t('refreshOne', { provider: name }),
-            'aria-label': busy ? t('refreshingOne', { provider: name }) : t('refreshOne', { provider: name }),
+            'data-queued': state === 'queued' ? 'true' : 'false',
+            title: busy ? busyLabel : t('refreshOne', { provider: name }),
+            'aria-label': busy ? busyLabel : t('refreshOne', { provider: name }),
             'aria-busy': busy,
             disabled: busy,
             onClick: (event) => { event.preventDefault(); event.stopPropagation(); onRefresh() },
@@ -485,18 +706,20 @@ window.__ModuleLoader__.load({
 
     /**
      * The sidebar card: one row and one refresh button per selected provider.
-     * A manual refresh queries only the clicked provider and announces the actual
-     * per-provider result; scheduled refreshes do not generate toast noise.
+     * Each row is timed on its own and refreshed on its own; a manual refresh
+     * queries only the clicked provider and announces the actual result, while a
+     * scheduled run stays silent.
      * @param {{wide: boolean, t: Function}} props - column state and dictionary reader.
      * @returns {unknown} the card column, or nothing while collapsed or empty.
      */
     function SidebarCards(props) {
       const { wide, t } = props
       const snapshot = React.useSyncExternalStore(store.subscribe, store.get)
+      // The queue renders from its own subscription, so a card shows its spinner
+      // the moment it reaches the front of the line rather than when a batch ends.
+      React.useSyncExternalStore(refresher.subscribe, refresher.snapshot)
       const data = snapshot.data
       const cards = data?.cards ?? []
-      const minutes = data?.refreshMinutes ?? 10
-      const [refreshing, setRefreshing] = React.useState({})
       const [toast, setToast] = React.useState(null)
       const toastTimer = React.useRef(null)
       const announcementSequence = React.useRef(0)
@@ -515,64 +738,25 @@ window.__ModuleLoader__.load({
         if (toastTimer.current !== null) clearTimeout(toastTimer.current)
       }, [])
 
-      const refresh = React.useCallback(async (providerIds, notify = false) => {
-        const current = store.get().data
-        const ids = providerIds ?? current?.cards ?? []
-        if (ids.length === 0) return
-        setRefreshing((active) => {
-          const next = { ...active }
-          for (const id of ids) next[id] = true
-          return next
-        })
-        try {
-          const results = await store.refresh(ids)
-          if (notify) {
-            const failedId = ids.find((id) => results[id]?.ok !== true)
-            if (failedId !== undefined) {
-              const provider = current?.providers.find((candidate) => candidate.id === failedId)
-              const error = results[failedId]?.error ?? t('queryFailed')
-              announce('error', t('refreshFailedFor', { provider: provider?.displayName ?? failedId, error }))
-            } else {
-              const id = ids[0]
-              const provider = current?.providers.find((candidate) => candidate.id === id)
-              const amount = formatAmount(results[id])
-              announce('ok', t('refreshSuccess', { provider: provider?.displayName ?? id, amount: amountLabel(amount) }))
-            }
-          }
-        } catch (failure) {
-          if (notify) {
-            const id = ids[0]
-            const provider = current?.providers.find((candidate) => candidate.id === id)
-            const error = failure instanceof Error ? failure.message : String(failure)
-            announce('error', t('refreshFailedFor', { provider: provider?.displayName ?? id, error }))
-          }
-        } finally {
-          setRefreshing((active) => {
-            const next = { ...active }
-            for (const id of ids) delete next[id]
-            return next
-          })
+      /**
+       * Query one card and announce what actually came back. The queue decides
+       * when it runs; this only reports the answer it was handed.
+       * @param {string} id - the provider behind the clicked row.
+       */
+      const refreshOne = React.useCallback(async (id) => {
+        const result = await refresher.request(id)
+        const provider = store.get().data?.providers.find(candidate => candidate.id === id)
+        const name = provider?.displayName ?? id
+        if (result?.ok === true) {
+          announce('ok', t('refreshSuccess', { provider: name, amount: amountLabel(formatAmount(result)) }))
+          return
         }
+        announce('error', t('refreshFailedFor', { provider: name, error: result?.error ?? t('queryFailed') }))
       }, [announce, t])
 
-      React.useEffect(() => {
-        let cancelled = false
-        void store.load().then((state) => {
-          if (cancelled || state.data === null) return
-          const missing = state.data.cards.some((id) => {
-            const provider = state.data.providers.find((candidate) => candidate.id === id)
-            return provider?.result === null || provider?.result === undefined
-          })
-          if (missing) void refresh()
-        })
-        return () => { cancelled = true }
-      }, [refresh])
-
-      React.useEffect(() => {
-        if (cards.length === 0) return undefined
-        const timer = setInterval(() => { void refresh() }, Math.max(1, minutes) * 60_000)
-        return () => { clearInterval(timer) }
-      }, [cards.length, minutes, refresh])
+      // Reading the blueprint is this surface's only job here: the schedule
+      // itself lives with the plugin, so a collapsed column does not stop it.
+      React.useEffect(() => { void store.load() }, [])
 
       if (!wide) return null
       if (cards.length === 0) return null
@@ -592,9 +776,9 @@ window.__ModuleLoader__.load({
           key: id,
           id,
           provider: data.providers.find(candidate => candidate.id === id),
-          busy: refreshing[id] === true,
+          state: refresher.stateOf(id),
           t,
-          onRefresh: () => { void refresh([id], true) },
+          onRefresh: () => { void refreshOne(id) },
         })))
     }
 
@@ -789,22 +973,25 @@ window.__ModuleLoader__.load({
     function BlueprintPage(props) {
       const { t } = props
       const snapshot = React.useSyncExternalStore(store.subscribe, store.get)
+      // The page renders the same queue the sidebar drives, so a card here spins
+      // while its query is running no matter which surface asked for it.
+      React.useSyncExternalStore(refresher.subscribe, refresher.snapshot)
       const [editing, setEditing] = React.useState(null)
       const [dragging, setDragging] = React.useState(null)
       const [over, setOver] = React.useState(false)
-      /** Which page-wide action is running: a write of the display area, or a refresh of every card. */
+      /** Which page-wide action is running: a write of the display area, or a walk of the queue. */
       const [busy, setBusy] = React.useState(null)
-      /** Providers whose own balance query is running, so one card's button does not spin another's. */
-      const [refreshing, setRefreshing] = React.useState({})
       const [notice, setNotice] = React.useState(null)
       const [intervalDraft, setIntervalDraft] = React.useState(null)
+      /** Cards the column-wide refresh already finished, while it is walking the queue. */
+      const [progress, setProgress] = React.useState(null)
 
       React.useEffect(() => { void store.load({ maxAge: 0 }) }, [])
 
       const data = snapshot.data
       const providers = data?.providers ?? []
       const cards = data?.cards ?? []
-      const minutes = data?.refreshMinutes ?? 10
+      const minutes = data?.refreshMinutes ?? DEFAULT_REFRESH_MINUTES
 
       const layout = React.useCallback(async (next, extra) => {
         setBusy('layout')
@@ -830,7 +1017,7 @@ window.__ModuleLoader__.load({
         if (cards.includes(id)) return
         const accepted = await layout([...cards, id])
         setNotice(null)
-        if (accepted && (provider.result === null || provider.result === undefined)) void store.refresh([id])
+        if (accepted && (provider.result === null || provider.result === undefined)) void refresher.request(id)
       }, [cards, layout, providers])
 
       /**
@@ -859,52 +1046,56 @@ window.__ModuleLoader__.load({
         await layout(next)
       }, [cards, layout])
 
+      /**
+       * Query one preview card through the shared queue and report its result.
+       * @param {string} id - the provider behind the button.
+       */
       const refreshOne = React.useCallback(async (id) => {
-        setRefreshing((active) => ({ ...active, [id]: true }))
         setNotice(null)
-        const provider = providers.find((candidate) => candidate.id === id)
-        try {
-          const results = await store.refresh([id])
-          const result = results[id]
-          if (result?.ok === true) {
-            setNotice({
-              tone: 'ok',
-              key: 'refreshSuccess',
-              params: { provider: provider?.displayName ?? id, amount: amountLabel(formatAmount(result)) },
-            })
-          } else {
-            setNotice({
-              tone: 'error',
-              key: 'refreshFailedFor',
-              params: { provider: provider?.displayName ?? id, error: result?.error ?? t('queryFailed') },
-            })
-          }
-        } catch (error) {
-          setNotice({ tone: 'error', text: error instanceof Error ? error.message : String(error) })
-        } finally {
-          setRefreshing((active) => {
-            const next = { ...active }
-            delete next[id]
-            return next
+        const provider = store.get().data?.providers.find((candidate) => candidate.id === id)
+        const result = await refresher.request(id)
+        if (result?.ok === true) {
+          setNotice({
+            tone: 'ok',
+            key: 'refreshSuccess',
+            params: { provider: provider?.displayName ?? id, amount: amountLabel(formatAmount(result)) },
           })
+          return
         }
-      }, [providers, t])
+        setNotice({
+          tone: 'error',
+          key: 'refreshFailedFor',
+          params: { provider: provider?.displayName ?? id, error: result?.error ?? t('queryFailed') },
+        })
+      }, [t])
 
+      /**
+       * Walk the whole column one card at a time. The queue is what serialises the
+       * runs, so each preview card keeps the amount its own query returned, and
+       * the toolbar reports how many cards are already done.
+       */
       const refreshAll = React.useCallback(async () => {
+        const ids = [...(store.get().data?.cards ?? [])]
+        if (ids.length === 0) return
         setBusy('refreshAll')
         setNotice(null)
+        setProgress(0)
+        let failure = null
         try {
-          const results = await store.refresh()
-          const failed = Object.entries(results).find(([, result]) => result?.ok !== true)
-          if (failed !== undefined) {
-            setNotice({ tone: 'error', text: failed[1]?.error ?? t('queryFailed') })
-          } else if (Object.keys(results).length > 0) {
-            setNotice({ tone: 'ok', text: t('refreshAllSuccess') })
+          for (const [index, id] of ids.entries()) {
+            setProgress(index)
+            const result = await refresher.request(id)
+            setProgress(index + 1)
+            if (failure === null && result?.ok !== true) {
+              const provider = store.get().data?.providers.find((candidate) => candidate.id === id)
+              failure = { provider: provider?.displayName ?? id, error: result?.error ?? t('queryFailed') }
+            }
           }
-        } catch (error) {
-          setNotice({ tone: 'error', text: error instanceof Error ? error.message : String(error) })
+          if (failure === null) setNotice({ tone: 'ok', text: t('refreshAllSuccess') })
+          else setNotice({ tone: 'error', key: 'refreshFailedFor', params: failure })
         } finally {
           setBusy(null)
+          setProgress(null)
         }
       }, [t])
 
@@ -935,7 +1126,9 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button', className: 'bc-btn', 'data-variant': 'primary', disabled: busy !== null || cards.length === 0,
             onClick: () => { void refreshAll() },
-          }, busy === 'refreshAll' ? t('refreshing') : t('refreshAll')),
+          }, busy === 'refreshAll' && progress !== null
+            ? t('refreshProgress', { done: progress, total: cards.length })
+            : t('refreshAll')),
           h('label', { className: 'bc-note', style: { display: 'inline-flex', alignItems: 'center', gap: '6px' } },
             t('interval'),
             h('input', {
@@ -1050,30 +1243,36 @@ window.__ModuleLoader__.load({
                 const result = provider.result
                 const amount = formatAmount(result)
                 const failed = result !== null && result !== undefined && result.ok === false
+                const state = refresher.stateOf(id)
+                const busyCard = state !== null
+                const busyLabel = state === 'queued'
+                  ? t('queuedOne', { provider: provider.displayName })
+                  : t('refreshingOne', { provider: provider.displayName })
                 return h('div', { key: id, className: 'bc-card bc-page-card', 'data-tone': failed ? 'error' : 'idle' },
                   h('div', { className: 'bc-head' },
                     h('span', { className: 'bc-name', title: provider.displayName }, provider.displayName),
                     h('div', { className: 'bc-page-card-actions' },
                       h('button', {
                         type: 'button', className: 'bc-refresh-btn',
-                        'data-busy': refreshing[id] === true ? 'true' : 'false',
-                        title: refreshing[id] === true ? t('refreshingOne', { provider: provider.displayName }) : t('refreshOne', { provider: provider.displayName }),
-                        'aria-label': refreshing[id] === true ? t('refreshingOne', { provider: provider.displayName }) : t('refreshOne', { provider: provider.displayName }),
-                        'aria-busy': refreshing[id] === true,
-                        disabled: refreshing[id] === true,
+                        'data-busy': busyCard ? 'true' : 'false',
+                        'data-queued': state === 'queued' ? 'true' : 'false',
+                        title: busyCard ? busyLabel : t('refreshOne', { provider: provider.displayName }),
+                        'aria-label': busyCard ? busyLabel : t('refreshOne', { provider: provider.displayName }),
+                        'aria-busy': busyCard,
+                        disabled: busyCard,
                         onClick: (event) => { event.preventDefault(); event.stopPropagation(); void refreshOne(id) },
-                      }, refreshing[id] === true ? '…' : '↻'),
+                      }, busyCard ? '…' : '↻'),
                       h('button', {
                         type: 'button', className: 'bc-icon-btn', title: t('moveUp'), 'aria-label': t('moveUp'),
-                        disabled: busy !== null || refreshing[id] === true || index === 0, onClick: () => { void move(id, -1) },
+                        disabled: busy !== null || busyCard || index === 0, onClick: () => { void move(id, -1) },
                       }, '↑'),
                       h('button', {
                         type: 'button', className: 'bc-icon-btn', title: t('moveDown'), 'aria-label': t('moveDown'),
-                        disabled: busy !== null || refreshing[id] === true || index === cards.length - 1, onClick: () => { void move(id, 1) },
+                        disabled: busy !== null || busyCard || index === cards.length - 1, onClick: () => { void move(id, 1) },
                       }, '↓'),
                       h('button', {
                         type: 'button', className: 'bc-icon-btn', title: t('removeHint'), 'aria-label': t('removeHint'),
-                        disabled: busy !== null || refreshing[id] === true, onClick: () => { void remove(id) },
+                        disabled: busy !== null || busyCard, onClick: () => { void remove(id) },
                       }, '×'))),
                   failed
                     ? h('div', { className: 'bc-amount', 'data-tone': 'error' }, h('span', { className: 'bc-number' }, t('queryFailed')))
@@ -1124,6 +1323,10 @@ window.__ModuleLoader__.load({
         document.head.appendChild(element)
         return () => { element.remove() }
       }, 'balance-card: styles')
+      // One clock per card, one query at a time: the schedule belongs to the
+      // plugin, not to a rendered surface, so collapsing the column keeps the
+      // times running and unload stops them.
+      ctx.effect(() => refresher.start(), 'balance-card: refresh schedule')
       ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
         name: 'sidebar.footer.action',
         id: 'balance-card',

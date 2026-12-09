@@ -27,10 +27,10 @@ const DOC_VERSION = 1
 const DEFAULT_TIMEOUT_MS = 20_000
 /** Ceiling for one response body a script may read. */
 const MAX_RESPONSE_BYTES = 512 * 1024
-/** Automatic refresh bounds, in minutes. */
+/** Automatic refresh bounds, and the interval a fresh blueprint starts with, in minutes. */
 const MIN_REFRESH_MINUTES = 1
 const MAX_REFRESH_MINUTES = 1440
-const DEFAULT_REFRESH_MINUTES = 10
+const DEFAULT_REFRESH_MINUTES = 15
 /** Attempts at opening the KV unit: the backend may not be mounted yet, and a leftover HMR generation may still hold the unit name. */
 const OPEN_ATTEMPTS = 40
 const OPEN_RETRY_MS = 150
@@ -711,6 +711,27 @@ export function apply(ctx) {
   }
 
   /**
+   * The tail of the one-run-at-a-time chain.
+   *
+   * A card is an independent endpoint, so the browser times each one on its own;
+   * the Host still refuses to run two scripts at the same moment, which keeps a
+   * second window, a cold start, and a verification from putting two providers'
+   * queries in flight together.
+   */
+  let queryTail = Promise.resolve()
+
+  /**
+   * Run one query after the previous one settled.
+   * @param {() => Promise<object>} task - the run to serialise.
+   * @returns {Promise<object>} that run's result.
+   */
+  const serial = (task) => {
+    const run = queryTail.then(task, task)
+    queryTail = run.then(() => {}, () => {})
+    return run
+  }
+
+  /**
    * Resolve the KV facet of the JSON backend, if that backend is mounted yet.
    * @returns {object | undefined} the facet, or undefined while it is absent.
    */
@@ -818,13 +839,13 @@ export function apply(ctx) {
     const key = `${providerId}\u0000${signatureOf(script.source, script.vars)}`
     const running = runtime.running.get(key)
     if (running !== undefined) return await running
-    const task = (async () => {
+    const task = serial(async () => {
       const credential = await resolveCredential(ctx, provider)
       const result = await runScript({ provider, script, apiKey: credential?.value, ctx })
       if (record) runtime.results.set(providerId, result)
       if (!result.ok) ctx.logger?.warn?.(`balance-card: ${providerId} query failed: ${result.error}`)
       return result
-    })()
+    })
     runtime.running.set(key, task)
     try {
       return await task
@@ -932,16 +953,16 @@ export function apply(ctx) {
       const body = await readJson(request).catch(() => ({}))
       const requested = Array.isArray(body?.providerIds) ? body.providerIds.filter(id => typeof id === 'string') : undefined
       const targets = (requested ?? runtime.doc.cards).filter(providerId => typeof runtime.doc.scripts[providerId]?.source === 'string')
-      // Every card is an independent endpoint, so one slow provider must not
-      // delay the others; each failure is reported in its own slot.
-      const settled = await Promise.all(targets.map(async (providerId) => {
+      // One card at a time, in display order, so the Host never runs two scripts
+      // together; each failure still lands in its own slot.
+      const results = {}
+      for (const providerId of targets) {
         try {
-          return [providerId, await query(providerId, undefined)]
+          results[providerId] = await query(providerId, undefined)
         } catch (error) {
-          return [providerId, { ok: false, error: messageOf(error), at: Date.now(), ms: 0 }]
+          results[providerId] = { ok: false, error: messageOf(error), at: Date.now(), ms: 0 }
         }
-      }))
-      const results = Object.fromEntries(settled)
+      }
       return json({ ok: true, results, state: await snapshot(ctx, runtime) })
     })
   })
