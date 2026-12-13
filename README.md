@@ -11,7 +11,7 @@ Open **Plugins → Add plugin** and give it the repository address, pinned to a
 tag:
 
 ```
-github:LandmineHQ/dsh-balance-card-plugin#v1.3.0
+github:LandmineHQ/dsh-balance-card-plugin#v1.4.0
 ```
 
 The plugin manager records the dependency *and* adds the bundle to
